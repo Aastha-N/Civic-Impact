@@ -82,6 +82,7 @@ async function runPostgresMigrations(pool) {
     `ALTER TABLE reuse_listings ADD COLUMN IF NOT EXISTS is_demo INTEGER DEFAULT 0;`,
     `ALTER TABLE green_point_transactions ADD COLUMN IF NOT EXISTS is_demo INTEGER DEFAULT 0;`,
     `ALTER TABLE recycling_centres ADD COLUMN IF NOT EXISTS source_reference TEXT;`,
+    `ALTER TABLE recycling_centres ADD COLUMN IF NOT EXISTS official_website TEXT;`,
     `ALTER TABLE recycling_centres ADD COLUMN IF NOT EXISTS verification_status VARCHAR(50) DEFAULT 'Requires Confirmation';`,
     `ALTER TABLE educational_content ADD COLUMN IF NOT EXISTS image_url TEXT;`,
     `ALTER TABLE educational_content ADD COLUMN IF NOT EXISTS tips TEXT;`
@@ -273,6 +274,7 @@ function initSqliteSchema(db) {
     `ALTER TABLE reuse_listings ADD COLUMN is_demo INTEGER DEFAULT 0;`,
     `ALTER TABLE green_point_transactions ADD COLUMN is_demo INTEGER DEFAULT 0;`,
     `ALTER TABLE recycling_centres ADD COLUMN source_reference TEXT;`,
+    `ALTER TABLE recycling_centres ADD COLUMN official_website TEXT;`,
     `ALTER TABLE recycling_centres ADD COLUMN verification_status TEXT DEFAULT 'Requires Confirmation';`,
     `ALTER TABLE educational_content ADD COLUMN image_url TEXT;`,
     `ALTER TABLE educational_content ADD COLUMN tips TEXT;`

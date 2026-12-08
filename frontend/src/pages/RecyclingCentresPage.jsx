@@ -7,7 +7,6 @@ import {
   Mail,
   Clock,
   ExternalLink,
-  ShieldCheck,
   AlertCircle,
   BookOpen
 } from 'lucide-react';
@@ -46,7 +45,14 @@ export const RecyclingCentresPage = () => {
     fetchCentres();
   };
 
-  const materialsList = ['All', 'Wet Waste', 'Dry Waste', 'E-waste', 'Lithium-ion Batteries', 'Composting'];
+  const materialsList = [
+    'All',
+    'Wet Waste',
+    'Dry Waste',
+    'E-waste',
+    'Lithium-ion Batteries',
+    'Composting'
+  ];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -55,20 +61,17 @@ export const RecyclingCentresPage = () => {
         <div>
           <div className="flex items-center gap-2">
             <MapPin className="text-blue-600" size={26} />
-            <h1 className="text-2xl font-black text-slate-900">Recycling Centres Directory</h1>
+            <h1 className="text-2xl font-black text-slate-900">
+              Recycling Centres Directory
+            </h1>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Publicly verified waste processing, municipal SWM, and authorized E-Waste facilities in Dehradun & Uttarakhand.
+            Waste processing, municipal SWM, and authorized E-Waste facilities in Dehradun & Uttarakhand.
           </p>
-        </div>
-
-        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold">
-          <ShieldCheck size={14} className="text-emerald-600" />
-          <span>Public Registry & Source Attributed</span>
         </div>
       </div>
 
-      {/* Verification Disclaimer */}
+      {/* Accuracy Notice */}
       <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3 text-xs text-amber-900">
         <AlertCircle size={18} className="text-amber-600 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
@@ -118,113 +121,134 @@ export const RecyclingCentresPage = () => {
 
       {/* Centres Grid */}
       {loading ? (
-        <LoadingSpinner label="Loading Verified Recycling Facilities..." />
+        <LoadingSpinner label="Loading Recycling Facilities..." />
       ) : centres.length === 0 ? (
         <EmptyState
           icon={MapPin}
-          title="No Verified Recycling Centres Found"
-          description="No publicly verified facilities matched your selected waste stream or search query. Try clearing your filter or ask our Smart Assistant for safe disposal steps."
+          title="No Recycling Centres Found"
+          description="No facilities matched your selected waste stream or search query. Try clearing your filter or ask our Smart Assistant for safe disposal steps."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {centres.map((c) => {
-            const isFullyVerified = c.verification_status === 'Verified Public Office';
-            return (
-              <div
-                key={c.id}
-                className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900">{c.name}</h3>
-                      <p className="text-xs text-slate-500 flex items-start gap-1 mt-1">
-                        <MapPin size={12} className="shrink-0 text-slate-400 mt-0.5" />
-                        <span>{c.address}</span>
-                      </p>
-                    </div>
-                    <span
-                      className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full whitespace-nowrap ${
-                        isFullyVerified
-                          ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
-                          : 'text-amber-700 bg-amber-50 border border-amber-200'
-                      }`}
-                    >
-                      {c.verification_status || 'Requires Confirmation'}
-                    </span>
-                  </div>
-
-                  {c.description && (
-                    <p className="text-xs text-slate-600 leading-relaxed">{c.description}</p>
-                  )}
-
-                  {/* Accepted Materials Badges */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                      Accepted Materials / Scope:
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {c.accepted_materials.split(',').map((mat, i) => (
-                        <span
-                          key={i}
-                          className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-100"
-                        >
-                          ✓ {mat.trim()}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Contact and Timings (honest confirmation notice when unverified) */}
-                  <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600">
-                    <div className="flex items-center gap-1.5">
-                      <Clock size={13} className="text-slate-400 shrink-0" />
-                      <span>
-                        {c.opening_hours || <em className="text-slate-400">Hours: Confirmation required</em>}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Phone size={13} className="text-slate-400 shrink-0" />
-                      <span>
-                        {c.contact_phone || <em className="text-slate-400">Phone: Confirmation required</em>}
-                      </span>
-                    </div>
-                    {c.contact_email && (
-                      <div className="flex items-center gap-1.5 sm:col-span-2">
-                        <Mail size={13} className="text-slate-400 shrink-0" />
-                        <span className="truncate">{c.contact_email}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {c.source_reference && (
-                    <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-500">
-                      <BookOpen size={12} className="shrink-0 mt-0.5 text-slate-400" />
-                      <span><strong>Source:</strong> {c.source_reference}</span>
-                    </div>
-                  )}
+          {centres.map((c) => (
+            <div
+              key={c.id}
+              className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4"
+            >
+              <div className="space-y-3">
+                {/* Centre Name and Address */}
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    {c.name}
+                  </h3>
+                  <p className="text-xs text-slate-500 flex items-start gap-1 mt-1">
+                    <MapPin size={12} className="shrink-0 text-slate-400 mt-0.5" />
+                    <span>{c.address}</span>
+                  </p>
                 </div>
 
-                {/* Action: Open in Google Maps */}
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-400">
-                    {c.location_lat && c.location_lng ? `Approx Geo: ${c.location_lat}, ${c.location_lng}` : 'Dehradun / Uttarakhand Region'}
+                {c.description && (
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {c.description}
+                  </p>
+                )}
+
+                {/* Accepted Materials Badges */}
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Accepted Materials / Scope:
                   </span>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                      c.name + ' ' + c.address
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition"
-                  >
-                    <span>Directions on Maps</span>
-                    <ExternalLink size={12} />
-                  </a>
+                  <div className="flex flex-wrap gap-1.5">
+                    {c.accepted_materials.split(',').map((mat, i) => (
+                      <span
+                        key={i}
+                        className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-100"
+                      >
+                        ✓ {mat.trim()}
+                      </span>
+                    ))}
+                  </div>
                 </div>
+
+                {/* Contact and Timings */}
+                <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600">
+                  <div className="flex items-center gap-1.5">
+                    <Clock size={13} className="text-slate-400 shrink-0" />
+                    <span>
+                      {c.opening_hours || (
+                        <em className="text-slate-400">
+                          Hours: Confirmation required
+                        </em>
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <Phone size={13} className="text-slate-400 shrink-0" />
+                    <span>
+                      {c.contact_phone || (
+                        <em className="text-slate-400">
+                          Phone: Confirmation required
+                        </em>
+                      )}
+                    </span>
+                  </div>
+
+                  {c.contact_email && (
+                    <div className="flex items-center gap-1.5 sm:col-span-2">
+                      <Mail size={13} className="text-slate-400 shrink-0" />
+                      <span className="truncate">{c.contact_email}</span>
+                    </div>
+                  )}
+
+                  {c.official_website && (
+                    <div className="flex items-center gap-1.5 sm:col-span-2">
+                      <ExternalLink size={13} className="text-slate-400 shrink-0" />
+                      <a
+                        href={c.official_website}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 hover:underline truncate"
+                      >
+                        Visit Official Website
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {/* Source Reference */}
+                {c.source_reference && (
+                  <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-500">
+                    <BookOpen size={12} className="shrink-0 mt-0.5 text-slate-400" />
+                    <span>
+                      <strong>Source:</strong> {c.source_reference}
+                    </span>
+                  </div>
+                )}
               </div>
-            );
-          })}
+
+              {/* Open in Google Maps */}
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                <span className="text-[11px] text-slate-400">
+                  {c.location_lat && c.location_lng
+                    ? `Approx Geo: ${c.location_lat}, ${c.location_lng}`
+                    : 'Dehradun / Uttarakhand Region'}
+                </span>
+
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    c.name + ' ' + c.address
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition"
+                >
+                  <span>Directions on Maps</span>
+                  <ExternalLink size={12} />
+                </a>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS recycling_centres (
     accepted_materials TEXT NOT NULL,
     contact_phone VARCHAR(50),
     contact_email VARCHAR(100),
+    official_website TEXT,
     opening_hours VARCHAR(100),
     description TEXT,
     source_reference TEXT,

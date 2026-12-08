@@ -95,6 +95,7 @@ const [staffMessage, setStaffMessage] = useState('');
     accepted_materials: '',
     contact_phone: '',
     contact_email: '',
+    official_website: '',
     opening_hours: '',
     description: '',
     source_reference: '',
@@ -1109,6 +1110,7 @@ const [staffMessage, setStaffMessage] = useState('');
                           accepted_materials: c.accepted_materials,
                           contact_phone: c.contact_phone || '',
                           contact_email: c.contact_email || '',
+			  official_website: c.official_website || '',
                           opening_hours: c.opening_hours || '',
                           description: c.description || '',
                           source_reference: c.source_reference || '',
@@ -1442,17 +1444,29 @@ const [staffMessage, setStaffMessage] = useState('');
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Source / Reference</label>
-              <input
-                type="text"
-                value={centreForm.source_reference}
-                onChange={(e) => setCentreForm({ ...centreForm, source_reference: e.target.value })}
-                placeholder="e.g. UKPCB Portal"
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
+         <div className="grid grid-cols-2 gap-2">
+  <div>
+    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Source / Reference</label>
+    <input
+      type="text"
+      value={centreForm.source_reference}
+      onChange={(e) => setCentreForm({ ...centreForm, source_reference: e.target.value })}
+      placeholder="e.g. UKPCB Portal"
+      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+    />
+  </div>
+
+  <div>
+    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Official Website</label>
+    <input
+      type="url"
+      value={centreForm.official_website}
+      onChange={(e) => setCentreForm({ ...centreForm, official_website: e.target.value })}
+      placeholder="https://example.com"
+      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+    />
+  </div>
+</div>
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Verification Status</label>
               <select
@@ -1465,7 +1479,6 @@ const [staffMessage, setStaffMessage] = useState('');
                 <option value="Requires Confirmation">Requires Confirmation</option>
               </select>
             </div>
-          </div>
           <div className="flex justify-end gap-2 pt-3">
             <button
               type="button"

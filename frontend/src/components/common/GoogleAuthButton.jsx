@@ -3,9 +3,14 @@ import { Sparkles, Info, X } from 'lucide-react';
 
 export const GoogleAuthButton = ({ onSuccess, onError, text = 'signin_with', disabled = false }) => {
   const buttonDivRef = useRef(null);
+  const onSuccessRef = useRef(onSuccess);
+  const onErrorRef = useRef(onError);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-
+  useEffect(() => {
+  onSuccessRef.current = onSuccess;
+  onErrorRef.current = onError;
+  }, [onSuccess, onError]);
   useEffect(() => {
     if (!clientId) return;
 
@@ -15,11 +20,11 @@ export const GoogleAuthButton = ({ onSuccess, onError, text = 'signin_with', dis
           window.google.accounts.id.initialize({
             client_id: clientId,
             callback: (response) => {
-              if (response?.credential) {
-                onSuccess(response.credential);
-              } else if (onError) {
-                onError('No credential returned from Google');
-              }
+             if (response?.credential) {
+              onSuccessRef.current(response.credential);
+             } else if (onErrorRef.current) {
+              onErrorRef.current('No credential returned from Google');
+             }
             },
             auto_select: false,
             cancel_on_tap_outside: true,
@@ -51,7 +56,7 @@ export const GoogleAuthButton = ({ onSuccess, onError, text = 'signin_with', dis
       }, 300);
       return () => clearInterval(interval);
     }
-  }, [clientId, text, onSuccess, onError]);
+  }, [clientId, text]);
 
   const handleFallbackClick = () => {
     if (!clientId) {
