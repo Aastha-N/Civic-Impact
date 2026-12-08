@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#FFFBEB"/>
+  <circle cx="640" cy="100" r="70" fill="#FEF3C7"/>
+  <circle cx="150" cy="340" r="80" fill="#FEF3C7"/>
+  <!-- Corrugated Cardboard Cartons -->
+  <rect x="190" y="210" width="195" height="150" rx="12" fill="#D97706"/>
+  <rect x="190" y="210" width="195" height="32" rx="8" fill="#B45309"/>
+  <rect x="268" y="210" width="38" height="58" fill="#FDE68A" opacity="0.7"/>
+  <rect x="220" y="145" width="145" height="65" rx="8" fill="#F59E0B"/>
+  <path d="M220 145 L292 122 L365 145" stroke="#B45309" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Tied Stack of Newspapers & Notebooks -->
+  <rect x="435" y="295" width="185" height="32" rx="6" fill="#E2E8F0" stroke="#94A3B8" stroke-width="3"/>
+  <rect x="440" y="260" width="175" height="32" rx="6" fill="#F1F5F9" stroke="#94A3B8" stroke-width="3"/>
+  <rect x="432" y="225" width="188" height="32" rx="6" fill="#DBEAFE" stroke="#60A5FA" stroke-width="3"/>
+  <rect x="445" y="190" width="166" height="32" rx="6" fill="#ECFDF5" stroke="#34D399" stroke-width="3"/>
+  <!-- Twine binding around bundle -->
+  <rect x="520" y="185" width="10" height="148" rx="4" fill="#92400E"/>
+  <circle cx="525" cy="185" r="8" fill="#78350F"/>
+  <!-- Ground shadow -->
+  <ellipse cx="400" cy="378" rx="250" ry="15" fill="#FDE68A"/>
+</svg>

@@ -17,11 +17,13 @@ import {
   X,
   LayoutDashboard,
   ShieldCheck,
-  Wrench
+  Wrench,
+  CheckCircle2,
+  BarChart3
 } from 'lucide-react';
 
 export const Navbar = () => {
-  const { user, isAuthenticated, logout, isAdmin, isServiceTeam } = useAuth();
+  const { user, isAuthenticated, logout, isAdmin, isServiceTeam, isCitizen } = useAuth();
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
@@ -34,15 +36,52 @@ export const Navbar = () => {
     navigate('/login');
   };
 
-  const navLinks = [
-    { name: 'Complaints', path: '/complaints', icon: ShieldAlert },
-    { name: 'Waste Pickup', path: '/pickup', icon: Trash2 },
-    { name: 'Reuse & Donate', path: '/reuse', icon: Gift },
-    { name: 'Recycling', path: '/recycling', icon: MapPin },
-    { name: 'Waste Guide', path: '/education', icon: BookOpen },
-    { name: 'Assistant', path: '/assistant', icon: Sparkles, highlight: true },
-    { name: 'Leaderboard', path: '/leaderboard', icon: Trophy },
-  ];
+  const getNavLinks = () => {
+    if (isAdmin) {
+      return [
+        { name: 'Overview', path: '/admin', icon: LayoutDashboard },
+        { name: 'Citizens', path: '/admin?tab=users', icon: User },
+        { name: 'Service Team', path: '/admin?tab=team', icon: Wrench },
+        { name: 'Complaints', path: '/admin?tab=complaints', icon: ShieldAlert },
+        { name: 'Pickups', path: '/admin?tab=pickups', icon: Trash2 },
+        { name: 'Recycling', path: '/admin?tab=centres', icon: MapPin },
+        { name: 'Education', path: '/admin?tab=education', icon: BookOpen },
+        { name: 'Analytics', path: '/admin?tab=analytics', icon: BarChart3 },
+      ];
+    }
+
+    if (isServiceTeam) {
+      return [
+        { name: 'Operations', path: '/service', icon: LayoutDashboard },
+        { name: 'Complaints', path: '/service?tab=complaints', icon: ShieldAlert },
+        { name: 'Waste Pickups', path: '/service?tab=pickups', icon: Trash2 },
+        { name: 'Completed Tasks', path: '/service?tab=history', icon: CheckCircle2 },
+        { name: 'Notifications', path: '/service?tab=notifications', icon: Bell },
+      ];
+    }
+
+    if (isCitizen) {
+      return [
+        { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+        { name: 'Complaints', path: '/complaints', icon: ShieldAlert },
+        { name: 'Waste Pickup', path: '/pickup', icon: Trash2 },
+        { name: 'Reuse & Donate', path: '/reuse', icon: Gift },
+        { name: 'Recycling', path: '/recycling', icon: MapPin },
+        { name: 'Waste Guide', path: '/education', icon: BookOpen },
+        { name: 'Assistant', path: '/assistant', icon: Sparkles, highlight: true },
+        { name: 'Leaderboard', path: '/leaderboard', icon: Trophy },
+      ];
+    }
+
+    return [
+      { name: 'Recycling Centres', path: '/recycling', icon: MapPin },
+      { name: 'Waste Guide', path: '/education', icon: BookOpen },
+      { name: 'Assistant', path: '/assistant', icon: Sparkles, highlight: true },
+      { name: 'Leaderboard', path: '/leaderboard', icon: Trophy },
+    ];
+  };
+
+  const navLinks = getNavLinks();
 
   const getDashboardPath = () => {
     if (isAdmin) return '/admin';
@@ -50,14 +89,19 @@ export const Navbar = () => {
     return '/dashboard';
   };
 
-  const isActive = (path) => location.pathname === path;
+  const isActive = (path) => {
+    if (path.includes('?')) {
+      return location.pathname + location.search === path;
+    }
+    return location.pathname === path && !location.search;
+  };
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2.5">
+          <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
               <span className="text-xl font-black">🌍</span>
             </div>
@@ -66,20 +110,20 @@ export const Navbar = () => {
                 Civic<span className="text-emerald-600">Impact</span>
               </span>
               <span className="block text-[10px] font-semibold tracking-wider text-slate-400 uppercase -mt-1">
-                Smart City & Sustainability
+                {isAdmin ? 'Municipal Admin Portal' : isServiceTeam ? 'Field Operations' : 'Smart City & Sustainability'}
               </span>
             </div>
           </Link>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-1 overflow-x-auto">
             {navLinks.map((link) => {
               const Icon = link.icon;
               return (
                 <Link
                   key={link.path}
                   to={link.path}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                     isActive(link.path)
                       ? 'bg-emerald-50 text-emerald-700'
                       : link.highlight
@@ -94,21 +138,23 @@ export const Navbar = () => {
             })}
           </nav>
 
-          {/* Right Header Section: Points, Notifications, Profile / Login */}
-          <div className="flex items-center gap-3">
+          {/* Right Header Section: Points (Citizens), Notifications, Profile / Login */}
+          <div className="flex items-center gap-3 shrink-0">
             {isAuthenticated ? (
               <>
-                {/* Green Points Pill */}
-                <Link
-                  to="/leaderboard"
-                  className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-emerald-100/80 hover:bg-emerald-200/80 border border-emerald-300 text-emerald-800 rounded-full text-xs font-bold transition shadow-xs"
-                  title="Your Green Points Balance"
-                >
-                  <span>🌱</span>
-                  <span>{user?.green_points || 0} Points</span>
-                </Link>
+                {/* Green Points Pill - Citizens Only */}
+                {user?.role === 'citizen' && (
+                  <Link
+                    to="/leaderboard"
+                    className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-emerald-100/80 hover:bg-emerald-200/80 border border-emerald-300 text-emerald-800 rounded-full text-xs font-bold transition shadow-xs"
+                    title="Your Green Points Balance"
+                  >
+                    <span>🌱</span>
+                    <span>{user?.green_points || 0} Points</span>
+                  </Link>
+                )}
 
-                {/* Dashboard Shortcut */}
+                {/* Role Badge Shortcut */}
                 <Link
                   to={getDashboardPath()}
                   className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
@@ -118,7 +164,7 @@ export const Navbar = () => {
                   }`}
                 >
                   {isAdmin ? <ShieldCheck size={14} /> : isServiceTeam ? <Wrench size={14} /> : <LayoutDashboard size={14} />}
-                  <span>{isAdmin ? 'Admin Portal' : isServiceTeam ? 'Service Desk' : 'Dashboard'}</span>
+                  <span>{isAdmin ? 'Control Centre' : isServiceTeam ? 'Service Desk' : 'Dashboard'}</span>
                 </Link>
 
                 {/* Notification Dropdown Bell */}
@@ -195,8 +241,12 @@ export const Navbar = () => {
                     }}
                     className="flex items-center gap-2 p-1.5 rounded-full hover:bg-slate-100 transition border border-slate-200"
                   >
-                    <div className="w-7 h-7 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center">
-                      {user?.name ? user.name[0].toUpperCase() : 'U'}
+                    <div className="w-7 h-7 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center overflow-hidden">
+                      {user?.avatar_url ? (
+                        <img src={user.avatar_url} alt={user.name} className="w-full h-full object-cover" />
+                      ) : (
+                        user?.name ? user.name[0].toUpperCase() : 'U'
+                      )}
                     </div>
                     <span className="hidden sm:inline text-xs font-bold text-slate-700 max-w-[100px] truncate">
                       {user?.name}
@@ -219,7 +269,7 @@ export const Navbar = () => {
                         className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
                         <LayoutDashboard size={14} />
-                        <span>My Dashboard</span>
+                        <span>{isAdmin ? 'Control Centre' : isServiceTeam ? 'Operations Desk' : 'My Dashboard'}</span>
                       </Link>
 
                       <Link
@@ -277,7 +327,13 @@ export const Navbar = () => {
             <div className="p-3 bg-emerald-50 rounded-xl mb-3 flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold text-slate-800">{user?.name}</p>
-                <p className="text-[11px] text-emerald-800 font-semibold">🌱 {user?.green_points || 0} Green Points</p>
+                {user?.role === 'citizen' ? (
+                  <p className="text-[11px] text-emerald-800 font-semibold">🌱 {user?.green_points || 0} Green Points</p>
+                ) : (
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Role: {user?.role === 'service_team' ? 'Service Team' : 'Administrator'}
+                  </p>
+                )}
               </div>
               <Link
                 to={getDashboardPath()}

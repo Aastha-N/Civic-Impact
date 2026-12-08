@@ -30,11 +30,22 @@ const ProtectedRoute = ({ children }) => {
   return isAuthenticated ? children : <Navigate to="/login" replace />;
 };
 
+const CitizenRoute = ({ children }) => {
+  const { isAuthenticated, user, loading } = useAuth();
+  if (loading) return null;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (user?.role === 'admin') return <Navigate to="/admin" replace />;
+  if (user?.role === 'service_team') return <Navigate to="/service" replace />;
+  return children;
+};
+
 const RoleRoute = ({ children, allowedRoles }) => {
   const { isAuthenticated, user, loading } = useAuth();
   if (loading) return null;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (!allowedRoles.includes(user?.role)) {
+    if (user?.role === 'admin') return <Navigate to="/admin" replace />;
+    if (user?.role === 'service_team') return <Navigate to="/service" replace />;
     return <Navigate to="/dashboard" replace />;
   }
   return children;
@@ -63,17 +74,17 @@ function AppRoutes() {
           <Route
             path="/dashboard"
             element={
-              <ProtectedRoute>
+              <CitizenRoute>
                 <CitizenDashboard />
-              </ProtectedRoute>
+              </CitizenRoute>
             }
           />
           <Route
             path="/complaints/new"
             element={
-              <ProtectedRoute>
+              <CitizenRoute>
                 <NewComplaintPage />
-              </ProtectedRoute>
+              </CitizenRoute>
             }
           />
           <Route

@@ -43,9 +43,9 @@ async function createPickupRequest(req, res) {
         pickup_id, user_id, waste_type, description, quantity,
         pickup_address, location_lat, location_lng,
         preferred_date, preferred_time, photo_url, instructions,
-        status, created_at, updated_at
+        status, is_demo, created_at, updated_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'Requested', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'Requested', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       RETURNING *;
     `;
 
@@ -91,7 +91,7 @@ async function createPickupRequest(req, res) {
  */
 async function getPickupRequests(req, res) {
   try {
-    const { status, waste_type, search, myOnly } = req.query;
+    const { status, waste_type, search, myOnly, includeDemo } = req.query;
     const user = req.user;
 
     let sql = `
@@ -104,14 +104,18 @@ async function getPickupRequests(req, res) {
     `;
     const params = [];
 
+    if (!(includeDemo === 'true' && user?.role === 'admin')) {
+      sql += ` AND COALESCE(p.is_demo, 0) = 0`;
+    }
+
     // Filter by role
-    if (myOnly === 'true' || (user && user.role === 'citizen' && myOnly !== 'false')) {
-      params.push(user.id);
+    if (myOnly === 'true' || (user && user.role === 'citizen')) {
+      params.push(parseInt(user.id, 10));
       sql += ` AND p.user_id = $${params.length}`;
     }
 
     if (user && user.role === 'service_team') {
-      params.push(user.id);
+      params.push(parseInt(user.id, 10));
       sql += ` AND p.assigned_to_user_id = $${params.length}`;
     }
 
@@ -127,7 +131,7 @@ async function getPickupRequests(req, res) {
 
     if (search && search.trim()) {
       params.push(`%${search.trim().toLowerCase()}%`);
-      sql += ` AND (LOWER(p.pickup_id) LIKE $${params.length} OR LOWER(p.description) LIKE $${params.length} OR LOWER(p.pickup_address) LIKE $${params.length})`;
+      sql += ` AND (LOWER(p.pickup_id) LIKE $${params.length} OR LOWER(p.description) LIKE $${params.length} OR LOWER(p.pickup_address) LIKE $${params.length} OR LOWER(COALESCE(u.name, '')) LIKE $${params.length})`;
     }
 
     sql += ` ORDER BY p.created_at DESC`;
@@ -151,6 +155,8 @@ async function getPickupRequests(req, res) {
 async function getPickupById(req, res) {
   try {
     const { id } = req.params;
+    const user = req.user;
+    const isNumericId = /^\d+$/.test(String(id));
 
     const sql = `
       SELECT p.*, u.name as citizen_name, u.phone as citizen_phone, u.email as citizen_email,
@@ -158,17 +164,25 @@ async function getPickupById(req, res) {
       FROM waste_pickup_requests p
       LEFT JOIN users u ON p.user_id = u.id
       LEFT JOIN users s ON p.assigned_to_user_id = s.id
-      WHERE p.id = $1 OR p.pickup_id = $1
+      WHERE ${isNumericId ? 'p.id = $1' : 'p.pickup_id = $1'}
     `;
-    const result = await query(sql, [id]);
+    const result = await query(sql, [isNumericId ? parseInt(id, 10) : String(id)]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Pickup request not found.' });
     }
 
+    const pickup = result.rows[0];
+    if (user && user.role === 'citizen' && parseInt(pickup.user_id, 10) !== parseInt(user.id, 10)) {
+      return res.status(403).json({ success: false, message: 'Access denied.' });
+    }
+    if (user && user.role === 'service_team' && parseInt(pickup.assigned_to_user_id, 10) !== parseInt(user.id, 10)) {
+      return res.status(403).json({ success: false, message: 'Access denied. Pickup not assigned to you.' });
+    }
+
     res.json({
       success: true,
-      pickup: result.rows[0]
+      pickup
     });
   } catch (error) {
     console.error('Get pickup details error:', error);
@@ -212,7 +226,7 @@ async function scheduleAndAssignPickup(req, res) {
     const result = await query(updateSql, [
       scheduled_date || null,
       scheduled_time || null,
-      assigned_to_user_id || null,
+      assigned_to_user_id ? parseInt(assigned_to_user_id, 10) : null,
       notes || null,
       newStatus,
       id
@@ -232,7 +246,7 @@ async function scheduleAndAssignPickup(req, res) {
     // Notify service team member if assigned
     if (assigned_to_user_id) {
       await createNotification({
-        userId: assigned_to_user_id,
+        userId: parseInt(assigned_to_user_id, 10),
         title: 'New Waste Pickup Assigned',
         message: `You are assigned to collect ${current.waste_type} at ${current.pickup_address} on ${scheduled_date || current.preferred_date}.`,
         type: 'pickup',
@@ -271,7 +285,7 @@ async function updatePickupStatus(req, res) {
     }
     const current = existing.rows[0];
 
-    if (user.role === 'service_team' && current.assigned_to_user_id !== user.id) {
+    if (user.role === 'service_team' && parseInt(current.assigned_to_user_id, 10) !== parseInt(user.id, 10)) {
       return res.status(403).json({ success: false, message: 'You are not assigned to this pickup request.' });
     }
 
@@ -286,15 +300,21 @@ async function updatePickupStatus(req, res) {
     const result = await query(updateSql, [status, notes || null, id]);
     const updated = result.rows[0];
 
-    // If Completed, award Green Points (+20)
+    // If Completed, award Green Points (+20) safely without duplicate awards
     if (status === 'Completed' && current.status !== 'Completed') {
-      await awardGreenPoints({
-        userId: current.user_id,
-        points: 20,
-        activityType: 'Waste Pickup Completed',
-        description: `Responsible pickup of ${current.waste_type} (${current.quantity})`,
-        referenceId: current.pickup_id
-      });
+      const alreadyAwarded = await query(
+        "SELECT id FROM green_point_transactions WHERE user_id = $1 AND activity_type = 'Waste Pickup Completed' AND reference_id = $2",
+        [current.user_id, current.pickup_id]
+      );
+      if (alreadyAwarded.rows.length === 0) {
+        await awardGreenPoints({
+          userId: current.user_id,
+          points: 20,
+          activityType: 'Waste Pickup Completed',
+          description: `Responsible pickup of ${current.waste_type} (${current.quantity})`,
+          referenceId: current.pickup_id
+        });
+      }
     }
 
     // Notify citizen

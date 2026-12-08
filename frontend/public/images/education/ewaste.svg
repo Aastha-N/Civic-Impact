@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#F0FDFA"/>
+  <circle cx="150" cy="110" r="65" fill="#CCFBF1"/>
+  <circle cx="655" cy="340" r="80" fill="#CCFBF1"/>
+  <!-- Safe E-Waste Collection Box -->
+  <rect x="275" y="190" width="250" height="175" rx="20" fill="#0F766E"/>
+  <rect x="260" y="168" width="280" height="28" rx="12" fill="#115E59"/>
+  <rect x="335" y="240" width="130" height="80" rx="14" fill="#14B8A6" opacity="0.4"/>
+  <!-- Circuit / Lightning symbol -->
+  <path d="M408 248 L382 282 H404 L394 312 L422 276 H400 L408 248 Z" fill="#FDE047"/>
+  <!-- Laptop entering e-waste box -->
+  <rect x="312" y="75" width="136" height="86" rx="10" fill="#334155"/>
+  <rect x="322" y="85" width="116" height="66" rx="4" fill="#38BDF8"/>
+  <path d="M292 162 H468 L452 172 H308 L292 162 Z" fill="#64748B"/>
+  <!-- Dead Smartphone -->
+  <rect x="135" y="210" width="84" height="145" rx="14" fill="#1E293B"/>
+  <rect x="145" y="226" width="64" height="106" rx="6" fill="#475569"/>
+  <path d="M164 265 L190 291 M190 265 L164 291" stroke="#F87171" stroke-width="6" stroke-linecap="round"/>
+  <!-- Lithium Battery -->
+  <rect x="575" y="220" width="76" height="126" rx="12" fill="#0284C7"/>
+  <rect x="598" y="206" width="30" height="14" rx="4" fill="#94A3B8"/>
+  <rect x="588" y="242" width="50" height="24" rx="4" fill="#E0F2FE"/>
+  <path d="M613 278 L599 298 H612 L606 318 L624 294 H611 L613 278 Z" fill="#FACC15"/>
+  <!-- Charger cable -->
+  <path d="M540 130 C590 120 620 150 610 185" stroke="#0D9488" stroke-width="6" stroke-linecap="round"/>
+  <rect x="515" y="118" width="28" height="20" rx="5" fill="#475569"/>
+  <!-- Ground shadow -->
+  <ellipse cx="400" cy="382" rx="260" ry="15" fill="#99F6E4"/>
+</svg>

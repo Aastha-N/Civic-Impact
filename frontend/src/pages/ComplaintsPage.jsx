@@ -16,7 +16,7 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/StatCard';
 
 export const ComplaintsPage = () => {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, isCitizen } = useAuth();
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -28,8 +28,12 @@ export const ComplaintsPage = () => {
   const [myOnly, setMyOnly] = useState(false);
 
   useEffect(() => {
-    fetchComplaints();
-  }, [category, status, priority, myOnly]);
+    if (isAuthenticated) {
+      fetchComplaints();
+    } else {
+      setLoading(false);
+    }
+  }, [category, status, priority, myOnly, isAuthenticated]);
 
   const fetchComplaints = async () => {
     try {
@@ -82,13 +86,15 @@ export const ComplaintsPage = () => {
           </p>
         </div>
 
-        <Link
-          to="/complaints/new"
-          className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 transition transform hover:-translate-y-0.5"
-        >
-          <PlusCircle size={16} />
-          <span>Report Civic Problem</span>
-        </Link>
+        {isCitizen && (
+          <Link
+            to="/complaints/new"
+            className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 transition transform hover:-translate-y-0.5"
+          >
+            <PlusCircle size={16} />
+            <span>Report Civic Problem</span>
+          </Link>
+        )}
       </div>
 
       {/* Filter and Search Bar */}
@@ -174,13 +180,21 @@ export const ComplaintsPage = () => {
       {/* Complaints Grid */}
       {loading ? (
         <LoadingSpinner label="Loading Civic Complaints..." />
+      ) : !isAuthenticated ? (
+        <EmptyState
+          icon={ShieldAlert}
+          title="Sign In to View Civic Complaints"
+          description="Log in with your Civic Impact citizen account or Google account to report civic issues and track municipal resolutions."
+          actionText="Sign In"
+          onAction={() => window.location.assign('/login')}
+        />
       ) : complaints.length === 0 ? (
         <EmptyState
           icon={ShieldAlert}
           title="No Complaints Found"
           description="There are currently no civic complaints matching your filter criteria."
-          actionText="Report an Issue Now"
-          onAction={() => window.location.assign('/complaints/new')}
+          actionText={isCitizen ? 'Report an Issue Now' : undefined}
+          onAction={isCitizen ? () => window.location.assign('/complaints/new') : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

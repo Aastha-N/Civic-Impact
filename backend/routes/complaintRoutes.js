@@ -10,7 +10,7 @@ router.get('/', requireAuth, complaintController.getComplaints);
 router.get('/:id', requireAuth, complaintController.getComplaintById);
 
 // Citizen creates complaint with optional photo
-router.post('/', requireAuth, upload.single('photo'), complaintController.createComplaint);
+router.post('/', requireAuth, authorizeRoles('citizen'), upload.single('photo'), complaintController.createComplaint);
 
 // Service Team or Admin updates status/progress with optional resolution photo
 router.patch(

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#F1F5F9"/>
+  <circle cx="155" cy="115" r="70" fill="#E2E8F0"/>
+  <circle cx="655" cy="340" r="80" fill="#E2E8F0"/>
+  <!-- Glass Bottle -->
+  <path d="M210 115 H242 V168 L270 205 V350 C270 361 261 370 250 370 H202 C191 370 182 361 182 350 V205 L210 168 V115 Z" fill="#10B981" opacity="0.85"/>
+  <rect x="206" y="102" width="40" height="14" rx="4" fill="#065F46"/>
+  <rect x="198" y="235" width="56" height="72" rx="8" fill="#ECFDF5" opacity="0.6"/>
+  <!-- Glass Jam Jar -->
+  <rect x="315" y="230" width="115" height="140" rx="20" fill="#38BDF8" opacity="0.55" stroke="#0284C7" stroke-width="5"/>
+  <rect x="328" y="210" width="90" height="22" rx="6" fill="#0EA5E9"/>
+  <rect x="336" y="268" width="74" height="58" rx="8" fill="#FFFFFF" opacity="0.7"/>
+  <!-- Aluminum Soda Can -->
+  <rect x="475" y="210" width="88" height="160" rx="16" fill="#64748B"/>
+  <rect x="475" y="210" width="88" height="14" rx="7" fill="#CBD5E1"/>
+  <rect x="475" y="356" width="88" height="14" rx="7" fill="#CBD5E1"/>
+  <rect x="488" y="248" width="62" height="72" rx="8" fill="#E2E8F0"/>
+  <!-- Tin Food Can -->
+  <rect x="595" y="248" width="92" height="122" rx="10" fill="#475569"/>
+  <ellipse cx="641" cy="248" rx="46" ry="9" fill="#94A3B8"/>
+  <line x1="595" y1="286" x2="687" y2="286" stroke="#94A3B8" stroke-width="4"/>
+  <line x1="595" y1="312" x2="687" y2="312" stroke="#94A3B8" stroke-width="4"/>
+  <line x1="595" y1="338" x2="687" y2="338" stroke="#94A3B8" stroke-width="4"/>
+  <!-- Ground shadow -->
+  <ellipse cx="425" cy="382" rx="265" ry="15" fill="#CBD5E1"/>
+</svg>

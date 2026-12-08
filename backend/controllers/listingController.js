@@ -21,10 +21,10 @@ async function createListing(req, res) {
     const insertSql = `
       INSERT INTO reuse_listings (
         user_id, title, description, category, listing_type,
-        condition, photo_url, location_address, availability_status,
+        condition, photo_url, location_address, availability_status, is_demo,
         created_at, updated_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Available', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Available', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       RETURNING *;
     `;
 
@@ -66,7 +66,7 @@ async function createListing(req, res) {
  */
 async function getListings(req, res) {
   try {
-    const { category, listing_type, condition, search, myOnly } = req.query;
+    const { category, listing_type, condition, search, myOnly, includeDemo } = req.query;
     const user = req.user;
 
     let sql = `
@@ -76,6 +76,10 @@ async function getListings(req, res) {
       WHERE 1=1
     `;
     const params = [];
+
+    if (!(includeDemo === 'true' && user?.role === 'admin')) {
+      sql += ` AND COALESCE(l.is_demo, 0) = 0`;
+    }
 
     if (myOnly === 'true' && user) {
       params.push(user.id);
@@ -302,24 +306,36 @@ async function respondToRequest(req, res) {
       // Reject all other pending requests for this item
       await query("UPDATE item_requests SET status = 'Rejected', response_note = 'Item given to another requester.', updated_at = CURRENT_TIMESTAMP WHERE listing_id = $1 AND id != $2 AND status = 'Pending'", [id, requestId]);
 
-      // Award points to Owner (+30 for Donate, +20 for Give Away, +15 for Reuse)
-      const points = listing.listing_type === 'Donate' ? 30 : listing.listing_type === 'Give Away' ? 20 : 15;
-      await awardGreenPoints({
-        userId: listing.user_id,
-        points,
-        activityType: `Item ${listing.listing_type}`,
-        description: `Passed on item "${listing.title}" to a community member`,
-        referenceId: listing.id
-      });
+      // Award points to Owner (+30 for Donate, +20 for Give Away, +15 for Reuse) safely
+      const existingOwnerPoints = await query(
+        "SELECT id FROM green_point_transactions WHERE user_id = $1 AND activity_type LIKE 'Item %' AND reference_id = $2",
+        [listing.user_id, String(listing.id)]
+      );
+      if (existingOwnerPoints.rows.length === 0) {
+        const points = listing.listing_type === 'Donate' ? 30 : listing.listing_type === 'Give Away' ? 20 : 15;
+        await awardGreenPoints({
+          userId: listing.user_id,
+          points,
+          activityType: `Item ${listing.listing_type}`,
+          description: `Passed on item "${listing.title}" to a community member`,
+          referenceId: listing.id
+        });
+      }
 
-      // Award points to Requester for Reusing (+10)
-      await awardGreenPoints({
-        userId: itemReq.requester_id,
-        points: 10,
-        activityType: 'Item Reuse / Adoption',
-        description: `Acquired reusable item "${listing.title}" instead of buying new`,
-        referenceId: listing.id
-      });
+      // Award points to Requester for Reusing (+10) safely
+      const existingReqPoints = await query(
+        "SELECT id FROM green_point_transactions WHERE user_id = $1 AND activity_type = 'Item Reuse / Adoption' AND reference_id = $2",
+        [itemReq.requester_id, String(listing.id)]
+      );
+      if (existingReqPoints.rows.length === 0) {
+        await awardGreenPoints({
+          userId: itemReq.requester_id,
+          points: 10,
+          activityType: 'Item Reuse / Adoption',
+          description: `Acquired reusable item "${listing.title}" instead of buying new`,
+          referenceId: listing.id
+        });
+      }
 
       // Notify Requester
       await createNotification({

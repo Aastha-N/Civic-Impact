@@ -1,4 +1,4 @@
-const { query } = require('../config/db');
+const { query, getDbType } = require('../config/db');
 
 /**
  * Get Current User Green Points & History
@@ -11,19 +11,19 @@ async function getMyPoints(req, res) {
     const userRes = await query('SELECT green_points FROM users WHERE id = $1', [userId]);
     const balance = userRes.rows[0]?.green_points || 0;
 
-    // Fetch transactions
+    // Fetch transactions (exclude demo records)
     const transRes = await query(
       `SELECT id, points, activity_type, description, reference_id, created_at
        FROM green_point_transactions
-       WHERE user_id = $1
+       WHERE user_id = $1 AND COALESCE(is_demo, 0) = 0
        ORDER BY created_at DESC
        LIMIT 50`,
       [userId]
     );
 
-    // Calculate user rank
+    // Calculate user rank among active non-demo citizens
     const rankRes = await query(
-      `SELECT COUNT(*) + 1 as rank FROM users WHERE green_points > $1 AND role = 'citizen'`,
+      `SELECT COUNT(*) + 1 as rank FROM users WHERE green_points > $1 AND role = 'citizen' AND COALESCE(is_demo, 0) = 0`,
       [balance]
     );
 
@@ -47,10 +47,13 @@ async function getLeaderboard(req, res) {
     const { timeframe = 'overall' } = req.query;
 
     let sql;
-    let params = [];
+    const isPostgres = getDbType() === 'PostgreSQL';
 
     if (timeframe === 'month') {
-      // Monthly points earned from transactions in the current month
+      const monthFilter = isPostgres
+        ? `t.created_at >= DATE_TRUNC('month', CURRENT_TIMESTAMP)`
+        : `strftime('%Y-%m', t.created_at) = strftime('%Y-%m', 'now')`;
+
       sql = `
         SELECT u.id, u.name, u.avatar_url,
                COALESCE(SUM(t.points), 0) as green_points,
@@ -58,38 +61,26 @@ async function getLeaderboard(req, res) {
         FROM users u
         JOIN green_point_transactions t ON u.id = t.user_id
         WHERE u.role = 'citizen'
-          AND t.created_at >= DATE_TRUNC('month', CURRENT_TIMESTAMP)
+          AND COALESCE(u.is_demo, 0) = 0
+          AND COALESCE(t.is_demo, 0) = 0
+          AND ${monthFilter}
         GROUP BY u.id, u.name, u.avatar_url
-        ORDER BY green_points DESC
+        ORDER BY green_points DESC, u.id ASC
         LIMIT 25;
       `;
     } else {
-      // Overall leaderboard
+      // Overall leaderboard (real registered citizens only)
       sql = `
         SELECT u.id, u.name, u.avatar_url, u.green_points,
-               (SELECT COUNT(*) FROM green_point_transactions t WHERE t.user_id = u.id) as activity_count
+               (SELECT COUNT(*) FROM green_point_transactions t WHERE t.user_id = u.id AND COALESCE(t.is_demo, 0) = 0) as activity_count
         FROM users u
-        WHERE u.role = 'citizen'
+        WHERE u.role = 'citizen' AND COALESCE(u.is_demo, 0) = 0
         ORDER BY u.green_points DESC, u.id ASC
         LIMIT 25;
       `;
     }
 
-    let result;
-    try {
-      result = await query(sql, params);
-    } catch (e) {
-      // Fallback for SQLite date trunc if on sqlite
-      const fallbackSql = `
-        SELECT u.id, u.name, u.avatar_url, u.green_points,
-               (SELECT COUNT(*) FROM green_point_transactions t WHERE t.user_id = u.id) as activity_count
-        FROM users u
-        WHERE u.role = 'citizen'
-        ORDER BY u.green_points DESC
-        LIMIT 25;
-      `;
-      result = await query(fallbackSql, []);
-    }
+    const result = await query(sql, []);
 
     // Add rankings
     const leaderboard = result.rows.map((row, index) => ({

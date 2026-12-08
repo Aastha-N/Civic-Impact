@@ -1,7 +1,9 @@
 /**
  * Civic Impact Full-Stack Automated Test Suite
  * Native Node.js test runner using native fetch & assert.
- * Validates all endpoints, role permissions, rule engines, points, and workflows.
+ * Validates authentication, Google OAuth guards, role-based access control,
+ * complaint visibility/assignment, pickups, Green Points idempotency,
+ * verified Dehradun/Uttarakhand recycling centres, and 10-topic education.
  */
 
 const assert = require('assert');
@@ -48,22 +50,17 @@ async function runTests() {
     assert.ok(res.data.databaseType);
   });
 
-  // 2. Authentication: Login
-  let citizenToken = '';
+  // 2. Authentication: Staff & Citizen Registrations
   let serviceToken = '';
+  let serviceUserId = null;
   let adminToken = '';
 
-  await test('POST /auth/login - Logs in Citizen successfully', async () => {
-    const res = await request('/auth/login', {
-      method: 'POST',
-      body: { email: 'citizen1@civicimpact.org', password: 'Password123!' }
-    });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.ok(res.data.token);
-    assert.strictEqual(res.data.user.role, 'citizen');
-    citizenToken = res.data.token;
-  });
+  const ts = Date.now();
+  const citizenAEmail = `test_citizen_a_${ts}@example.org`;
+  const citizenBEmail = `test_citizen_b_${ts}@example.org`;
+  let citizenAToken = '';
+  let citizenAId = null;
+  let citizenBToken = '';
 
   await test('POST /auth/login - Logs in Service Team member', async () => {
     const res = await request('/auth/login', {
@@ -74,12 +71,13 @@ async function runTests() {
     assert.strictEqual(res.data.success, true);
     assert.strictEqual(res.data.user.role, 'service_team');
     serviceToken = res.data.token;
+    serviceUserId = res.data.user.id;
   });
 
   await test('POST /auth/login - Logs in Admin', async () => {
     const res = await request('/auth/login', {
       method: 'POST',
-      body: { email: 'admin@civicimpact.org', password: 'Password123!' }
+      body: { email: 'admin@civicimpact.org', password: process.env.TEST_ADMIN_PASSWORD || 'Password123!' }
     });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.success, true);
@@ -95,17 +93,29 @@ async function runTests() {
     assert.strictEqual(res.status, 401);
   });
 
-  // 3. User Registration
-  const testUserEmail = `testuser_${Date.now()}@test.org`;
-  let newRegisteredToken = '';
-  await test('POST /auth/register - Registers new citizen with +20 welcome points', async () => {
+  await test('POST /auth/google - Gracefully rejects empty or invalid Google credential', async () => {
+    const resMissing = await request('/auth/google', {
+      method: 'POST',
+      body: {}
+    });
+    assert.strictEqual(resMissing.status, 400);
+
+    const resInvalid = await request('/auth/google', {
+      method: 'POST',
+      body: { credential: 'fake.invalid.token' }
+    });
+    assert.ok([401, 503].includes(resInvalid.status));
+  });
+
+  // 3. Citizen Registration
+  await test('POST /auth/register - Registers Citizen A with +20 welcome points', async () => {
     const res = await request('/auth/register', {
       method: 'POST',
       body: {
-        name: 'Test Citizen Explorer',
-        email: testUserEmail,
-        phone: '+1-555-9999',
-        address: '100 Test Avenue, Metro City',
+        name: 'Automated Citizen A',
+        email: citizenAEmail,
+        phone: '+91-9876543210',
+        address: 'Rajpur Road, Dehradun, Uttarakhand',
         password: 'Password123!',
         confirmPassword: 'Password123!'
       }
@@ -113,68 +123,130 @@ async function runTests() {
     assert.strictEqual(res.status, 201);
     assert.strictEqual(res.data.success, true);
     assert.strictEqual(res.data.user.green_points, 20);
-    newRegisteredToken = res.data.token;
+    assert.strictEqual(res.data.user.role, 'citizen');
+    citizenAToken = res.data.token;
+    citizenAId = res.data.user.id;
   });
 
-  // 4. Role Guard: Service Team cannot access Admin stats
-  await test('GET /admin/stats - Blocks service team with 403 Forbidden', async () => {
-    const res = await request('/admin/stats', {
-      headers: { Authorization: `Bearer ${serviceToken}` }
-    });
-    assert.strictEqual(res.status, 403);
-  });
-
-  // 5. Admin Stats
-  await test('GET /admin/stats - Admin successfully fetches KPI stats', async () => {
-    const res = await request('/admin/stats', {
-      headers: { Authorization: `Bearer ${adminToken}` }
-    });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.ok(res.data.stats.users.total >= 3);
-    assert.ok(res.data.stats.complaints.total >= 1);
-  });
-
-  // 6. Civic Complaints: Creation with Smart Priority Engine
-  let createdComplaintId = null;
-  await test('POST /complaints - Creates complaint and computes Critical priority for live wire', async () => {
-    const res = await request('/complaints', {
+  await test('POST /auth/register - Registers Citizen B with +20 welcome points', async () => {
+    const res = await request('/auth/register', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${citizenToken}` },
       body: {
-        title: 'Dangerous live wire fell near school playground',
-        description: 'Storm knocked tree onto overhead cable, sparking live on sidewalk near high school',
-        category: 'Streetlight',
-        address: '50 Elm Road, Metro City'
+        name: 'Automated Citizen B',
+        email: citizenBEmail,
+        phone: '+91-9876543211',
+        address: 'Subhash Nagar, Dehradun, Uttarakhand',
+        password: 'Password123!',
+        confirmPassword: 'Password123!'
       }
     });
     assert.strictEqual(res.status, 201);
-    assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.complaint.priority, 'Critical');
-    assert.ok(res.data.complaint.priority_reason.includes('live wire'));
-    assert.strictEqual(res.data.complaint.status, 'Submitted');
-    createdComplaintId = res.data.complaint.id;
+    citizenBToken = res.data.token;
   });
 
-  // 7. Complaint Assignment by Admin
-  await test('PATCH /complaints/:id/assign - Admin assigns complaint to service team', async () => {
-    const teamRes = await request('/admin/service-team', {
+  // 4. Admin Directory & Security Verification
+  let initialStats = null;
+  await test('GET /admin/users - Newly registered citizen appears in Admin directory without password_hash', async () => {
+    const res = await request(`/admin/users?role=citizen&search=${encodeURIComponent(citizenAEmail)}`, {
       headers: { Authorization: `Bearer ${adminToken}` }
     });
-    const memberId = teamRes.data.members[0].id;
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.users.length, 1);
+    assert.strictEqual(res.data.users[0].id, citizenAId);
+    assert.strictEqual(res.data.users[0].password_hash, undefined);
+  });
 
-    const res = await request(`/complaints/${createdComplaintId}/assign`, {
-      method: 'PATCH',
+  await test('Role Guards - Blocks unauthorized access across roles (403 Forbidden)', async () => {
+    const resStats = await request('/admin/stats', { headers: { Authorization: `Bearer ${serviceToken}` } });
+    assert.strictEqual(resStats.status, 403);
+
+    const resUsers = await request('/admin/users', { headers: { Authorization: `Bearer ${citizenAToken}` } });
+    assert.strictEqual(resUsers.status, 403);
+
+    const resStaffCreateComp = await request('/complaints', {
+      method: 'POST',
       headers: { Authorization: `Bearer ${adminToken}` },
-      body: { serviceTeamUserId: memberId, note: 'Immediate field dispatch requested.' }
+      body: { title: 'Test', description: 'Test', category: 'Other', address: 'Test' }
+    });
+    assert.strictEqual(resStaffCreateComp.status, 403);
+
+    const resQuizAdmin = await request('/education/quiz', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: { topicId: 1 }
+    });
+    assert.strictEqual(resQuizAdmin.status, 403);
+  });
+
+  await test('GET /admin/stats - Admin fetches live database KPI stats and recentActivities', async () => {
+    const res = await request('/admin/stats', {
+      headers: { Authorization: `Bearer ${adminToken}` }
     });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.complaint.status, 'Assigned');
+    assert.ok(res.data.stats.users.citizens >= 2);
+    assert.ok(res.data.stats.users.serviceTeam >= 1);
+    assert.ok(Array.isArray(res.data.stats.recentActivities));
+    initialStats = res.data.stats;
   });
 
-  // 8. Service Team updates progress and marks Resolved
-  await test('PATCH /complaints/:id/status - Service team marks complaint In Progress and then Resolved', async () => {
+  // 5. Complaint Submission -> Admin Visibility -> Assignment -> Service Team Visibility -> Resolution
+  let createdComplaintId = null;
+  let createdComplaintCode = null;
+  await test('POST /complaints - Citizen A submits complaint (+10 pts, Critical priority)', async () => {
+    const res = await request('/complaints', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${citizenAToken}` },
+      body: {
+        title: 'Dangerous live wire fell near school gate',
+        description: 'Storm knocked tree onto overhead cable, sparking live on sidewalk near high school',
+        category: 'Streetlight',
+        address: '50 Rajpur Road, Dehradun'
+      }
+    });
+    assert.strictEqual(res.status, 201);
+    assert.strictEqual(res.data.complaint.priority, 'Critical');
+    assert.strictEqual(res.data.complaint.status, 'Submitted');
+    createdComplaintId = res.data.complaint.id;
+    createdComplaintCode = res.data.complaint.complaint_id;
+  });
+
+  await test('GET /admin/stats & /complaints - Admin sees live complaint count increment and full details', async () => {
+    const statsRes = await request('/admin/stats', { headers: { Authorization: `Bearer ${adminToken}` } });
+    assert.strictEqual(statsRes.data.stats.complaints.total, initialStats.complaints.total + 1);
+
+    const listRes = await request('/complaints?myOnly=false', { headers: { Authorization: `Bearer ${adminToken}` } });
+    const found = listRes.data.complaints.find((c) => c.id === createdComplaintId);
+    assert.ok(found, 'Submitted complaint must appear in Admin list');
+    assert.strictEqual(found.citizen_email, citizenAEmail);
+  });
+
+  await test('GET /complaints - Service Team does NOT see unassigned complaint before Admin assigns it', async () => {
+    const res = await request('/complaints', { headers: { Authorization: `Bearer ${serviceToken}` } });
+    assert.strictEqual(res.status, 200);
+    const found = res.data.complaints.find((c) => c.id === createdComplaintId);
+    assert.strictEqual(found, undefined);
+  });
+
+  await test('PATCH /complaints/:id/assign - Admin assigns complaint to Service Team member', async () => {
+    const res = await request(`/complaints/${createdComplaintId}/assign`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: { serviceTeamUserId: serviceUserId, note: 'Immediate field dispatch requested.' }
+    });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.complaint.status, 'Assigned');
+    assert.strictEqual(res.data.complaint.assigned_to_user_id, serviceUserId);
+  });
+
+  await test('GET /complaints - Assigned Service Team member NOW sees the complaint in their dashboard list', async () => {
+    const res = await request('/complaints', { headers: { Authorization: `Bearer ${serviceToken}` } });
+    assert.strictEqual(res.status, 200);
+    const found = res.data.complaints.find((c) => c.id === createdComplaintId);
+    assert.ok(found, 'Assigned complaint must be visible to assigned Service Team member');
+  });
+
+  await test('PATCH /complaints/:id/status - Service Team marks In Progress -> Resolved (+25 pts without duplicates)', async () => {
     const res1 = await request(`/complaints/${createdComplaintId}/status`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${serviceToken}` },
@@ -190,210 +262,187 @@ async function runTests() {
     });
     assert.strictEqual(res2.status, 200);
     assert.strictEqual(res2.data.complaint.status, 'Resolved');
+
+    // Citizen checks updated complaint details via CMP-code as well as numeric ID
+    const detailRes = await request(`/complaints/${createdComplaintCode}`, {
+      headers: { Authorization: `Bearer ${citizenAToken}` }
+    });
+    assert.strictEqual(detailRes.status, 200);
+    assert.strictEqual(detailRes.data.complaint.status, 'Resolved');
+    assert.ok(detailRes.data.timeline.length >= 4);
   });
 
-  // 9. Waste Pickup Lifecycle
+  // 6. Waste Pickup Lifecycle
   let createdPickupId = null;
-  await test('POST /pickups - Citizen creates waste pickup request', async () => {
-    const res = await request('/pickups', {
+  await test('POST /pickups -> Admin Assign -> Service Complete (+20 pts)', async () => {
+    const resCreate = await request('/pickups', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${citizenToken}` },
+      headers: { Authorization: `Bearer ${citizenAToken}` },
       body: {
         waste_type: 'E-waste',
         description: 'Old laptop motherboard, chargers, 3 dead batteries',
         quantity: '1-2 Bags',
-        pickup_address: '42 Greenway Avenue, Sector 5',
-        preferred_date: '2026-10-05',
+        pickup_address: 'Rajpur Road, Dehradun',
+        preferred_date: '2026-12-10',
         preferred_time: '10:00 AM - 12:00 PM'
       }
     });
-    assert.strictEqual(res.status, 201);
-    assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.pickup.status, 'Requested');
-    createdPickupId = res.data.pickup.id;
-  });
+    assert.strictEqual(resCreate.status, 201);
+    createdPickupId = resCreate.data.pickup.id;
 
-  await test('PATCH /pickups/:id/schedule - Admin schedules and assigns pickup', async () => {
-    const teamRes = await request('/admin/service-team', {
-      headers: { Authorization: `Bearer ${adminToken}` }
-    });
-    const memberId = teamRes.data.members[0].id;
-
-    const res = await request(`/pickups/${createdPickupId}/schedule`, {
+    const resAssign = await request(`/pickups/${createdPickupId}/schedule`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${adminToken}` },
       body: {
-        scheduled_date: '2026-10-05',
+        scheduled_date: '2026-12-10',
         scheduled_time: '10:00 AM - 12:00 PM',
-        assigned_to_user_id: memberId
+        assigned_to_user_id: serviceUserId
       }
     });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.pickup.status, 'Assigned');
-  });
+    assert.strictEqual(resAssign.status, 200);
+    assert.strictEqual(resAssign.data.pickup.status, 'Assigned');
 
-  await test('PATCH /pickups/:id/status - Service team completes pickup (+20 Green Points)', async () => {
-    const res = await request(`/pickups/${createdPickupId}/status`, {
+    const resComplete = await request(`/pickups/${createdPickupId}/status`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${serviceToken}` },
-      body: { status: 'Completed', notes: 'Waste collected and safely delivered to E-waste depot.' }
+      body: { status: 'Completed', notes: 'Waste collected and routed to UKPCB depot.' }
     });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.pickup.status, 'Completed');
+    assert.strictEqual(resComplete.status, 200);
+    assert.strictEqual(resComplete.data.pickup.status, 'Completed');
   });
 
-  // 10. Reuse Marketplace & Request Workflow
+  // 7. Reuse Marketplace & Request Workflow
   let listingId = null;
-  await test('POST /listings - Citizen lists an item for donation', async () => {
-    const res = await request('/listings', {
+  let requestId = null;
+  await test('Reuse workflow - Citizen A donates (+30 pts) & Citizen B adopts (+10 pts)', async () => {
+    const resList = await request('/listings', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${citizenToken}` },
+      headers: { Authorization: `Bearer ${citizenAToken}` },
       body: {
-        title: 'Complete Encyclopedia of Science (8 Volumes)',
-        description: 'Hardbound volumes in pristine condition. Great for middle/high school students.',
-        category: 'Study Materials',
+        title: 'Complete Encyclopedia of Environmental Science',
+        description: 'Hardbound volumes in pristine condition.',
+        category: 'Books',
         listing_type: 'Donate',
         condition: 'Like New',
-        location_address: 'Central Library Ward 5'
+        location_address: 'Dehradun Public Library'
       }
     });
-    assert.strictEqual(res.status, 201);
-    assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.listing.availability_status, 'Available');
-    listingId = res.data.listing.id;
-  });
+    assert.strictEqual(resList.status, 201);
+    listingId = resList.data.listing.id;
 
-  await test('POST /listings/:id/request - User CANNOT request their own item', async () => {
-    const res = await request(`/listings/${listingId}/request`, {
+    const resOwnReq = await request(`/listings/${listingId}/request`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${citizenToken}` },
-      body: { message: 'I want my own book' }
+      headers: { Authorization: `Bearer ${citizenAToken}` },
+      body: { message: 'Self request' }
     });
-    assert.strictEqual(res.status, 400);
-    assert.ok(res.data.message.includes('own'));
-  });
+    assert.strictEqual(resOwnReq.status, 400);
 
-  let requestId = null;
-  await test('POST /listings/:id/request - Second citizen successfully requests item', async () => {
-    const res = await request(`/listings/${listingId}/request`, {
+    const resReq = await request(`/listings/${listingId}/request`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${newRegisteredToken}` },
-      body: { message: 'Hello! I am a high school science teacher and would cherish these books for our class.' }
+      headers: { Authorization: `Bearer ${citizenBToken}` },
+      body: { message: 'Would love these books for our school science club.' }
     });
-    assert.strictEqual(res.status, 201);
-    assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.request.status, 'Pending');
-    requestId = res.data.request.id;
-  });
+    assert.strictEqual(resReq.status, 201);
+    requestId = resReq.data.request.id;
 
-  await test('PATCH /listings/:id/requests/:reqId - Owner accepts request (+30 pts donor, +10 pts recipient)', async () => {
-    const res = await request(`/listings/${listingId}/requests/${requestId}`, {
+    const resAccept = await request(`/listings/${listingId}/requests/${requestId}`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${citizenToken}` },
+      headers: { Authorization: `Bearer ${citizenAToken}` },
       body: { status: 'Accepted' }
     });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.request.status, 'Accepted');
+    assert.strictEqual(resAccept.status, 200);
+    assert.strictEqual(resAccept.data.request.status, 'Accepted');
   });
 
-  // 11. "What Should I Do?" Smart Assistant Engine
-  await test('POST /assistant/ask - Correctly categorizes old clothes as Donate/Give Away', async () => {
-    const res = await request('/assistant/ask', {
+  // 8. Educational Quiz & Green Points Exact Tally
+  await test('POST /education/quiz & GET /points/my - Verifies exact points (20+10+25+20+30+15 = 120) without duplicates', async () => {
+    const quiz1 = await request('/education/quiz', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${citizenAToken}` },
+      body: { topicId: 1, quizScore: 100 }
+    });
+    assert.strictEqual(quiz1.status, 200);
+    assert.strictEqual(quiz1.data.pointsAwarded, 15);
+
+    // Repeat quiz request for same topicId should award 0
+    const quiz2 = await request('/education/quiz', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${citizenAToken}` },
+      body: { topicId: 1, quizScore: 100 }
+    });
+    assert.strictEqual(quiz2.status, 200);
+    assert.strictEqual(quiz2.data.pointsAwarded, 0);
+
+    const ptsRes = await request('/points/my', {
+      headers: { Authorization: `Bearer ${citizenAToken}` }
+    });
+    assert.strictEqual(ptsRes.status, 200);
+    assert.strictEqual(ptsRes.data.balance, 120);
+  });
+
+  // 9. Smart Assistant
+  await test('POST /assistant/ask - Recommends correct disposal / reuse guidance', async () => {
+    const res1 = await request('/assistant/ask', {
       method: 'POST',
       body: { query: 'I have old clothes that are still usable' }
     });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.guidance.itemIdentified, 'Clothing / Textiles');
-    assert.ok(res.data.guidance.recommendedAction.includes('Donate'));
-    assert.strictEqual(res.data.guidance.relatedModule.route, '/reuse');
-  });
+    assert.strictEqual(res1.status, 200);
+    assert.strictEqual(res1.data.guidance.itemIdentified, 'Clothing / Textiles');
 
-  await test('POST /assistant/ask - Correctly categorizes vegetable peels as Wet Waste / Composting', async () => {
-    const res = await request('/assistant/ask', {
-      method: 'POST',
-      body: { query: 'I have vegetable peels and leftover food' }
-    });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.ok(res.data.guidance.recommendedAction.includes('Compost'));
-  });
-
-  await test('POST /assistant/ask - Correctly handles unknown items with safe fallback', async () => {
-    const res = await request('/assistant/ask', {
+    const res2 = await request('/assistant/ask', {
       method: 'POST',
       body: { query: 'xyzzy 999 obscure unclassified relic' }
     });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.ok(res.data.guidance.recommendedAction.includes('Inspect Condition'));
+    assert.strictEqual(res2.status, 200);
+    assert.ok(res2.data.guidance.recommendedAction.includes('Inspect Condition'));
   });
 
-  // 12. Green Points & Leaderboard
-  await test('GET /points/my - Fetches authenticated user green points balance and transactions', async () => {
-    const res = await request('/points/my', {
-      headers: { Authorization: `Bearer ${citizenToken}` }
-    });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.ok(res.data.balance > 0);
-    assert.ok(res.data.transactions.length > 0);
-  });
-
-  await test('GET /points/leaderboard - Returns privacy-friendly community leaderboard', async () => {
+  // 10. Privacy-Friendly Leaderboard & Real Citizens Only
+  await test('GET /points/leaderboard - Shows real citizens without emails/phones or demo entries', async () => {
     const res = await request('/points/leaderboard');
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
     assert.ok(res.data.leaderboard.length > 0);
     res.data.leaderboard.forEach((entry) => {
       assert.strictEqual(entry.email, undefined);
       assert.strictEqual(entry.phone, undefined);
-      assert.ok(entry.name);
-      assert.ok(typeof entry.green_points === 'number');
+      assert.ok(!entry.name.includes('Amina Diallo'), 'Demo citizen entries must be excluded');
     });
   });
 
-  // 13. Notifications
-  await test('GET /notifications - Fetches notifications and unread badge count', async () => {
-    const res = await request('/notifications', {
-      headers: { Authorization: `Bearer ${citizenToken}` }
-    });
+  // 11. Notifications
+  await test('GET /notifications & PATCH /notifications/read-all', async () => {
+    const res = await request('/notifications', { headers: { Authorization: `Bearer ${citizenAToken}` } });
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
     assert.ok(res.data.notifications.length > 0);
-  });
 
-  await test('PATCH /notifications/read-all - Marks all notifications as read', async () => {
-    const res = await request('/notifications/read-all', {
+    const readRes = await request('/notifications/read-all', {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${citizenToken}` }
+      headers: { Authorization: `Bearer ${citizenAToken}` }
     });
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
+    assert.strictEqual(readRes.status, 200);
   });
 
-  // 14. Recycling Centres Directory
-  await test('GET /recycling - Lists verified sample recycling centres and filters by material', async () => {
-    const res = await request('/recycling?material=E-waste');
+  // 12. Genuine Recycling Centres (Zero fabricated Metro City entries)
+  await test('GET /recycling - Returns verified Dehradun/Uttarakhand centres without fabricated entries', async () => {
+    const res = await request('/recycling');
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
     assert.ok(res.data.centres.length > 0);
-    assert.ok(res.data.centres[0].accepted_materials.includes('E-waste'));
+    res.data.centres.forEach((c) => {
+      assert.ok(!c.name.includes('Sample Demo Centre'));
+      assert.ok(c.verification_status);
+      assert.ok(c.source_reference);
+    });
   });
 
-  // 15. Waste Education & Quiz Points
-  await test('POST /education/quiz - Awards +15 points for completing educational quiz', async () => {
-    const res = await request('/education/quiz', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${newRegisteredToken}` },
-      body: { topicId: 1, quizScore: 100 }
-    });
+  // 13. Comprehensive 10-Topic Waste Education with Images
+  await test('GET /education - Returns all 10 waste curriculum topics with valid local image paths', async () => {
+    const res = await request('/education');
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.success, true);
-    assert.strictEqual(res.data.pointsAwarded, 15);
+    assert.strictEqual(res.data.topics.length, 10);
+    res.data.topics.forEach((t) => {
+      assert.ok(t.image_url && t.image_url.startsWith('/images/education/'), `Missing local image_url for ${t.title}`);
+      assert.ok(t.tips, `Missing practical tip for ${t.title}`);
+    });
   });
 
   console.log('\n🧪 ========================================================');

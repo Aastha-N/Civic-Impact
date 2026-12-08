@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
     role VARCHAR(30) DEFAULT 'citizen' CHECK (role IN ('citizen', 'service_team', 'admin')),
     green_points INTEGER DEFAULT 0,
     avatar_url TEXT,
+    is_demo INTEGER DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -50,6 +51,7 @@ CREATE TABLE IF NOT EXISTS complaints (
     assigned_to_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     resolution_notes TEXT,
     resolution_photo_url TEXT,
+    is_demo INTEGER DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -100,11 +102,12 @@ CREATE TABLE IF NOT EXISTS waste_pickup_requests (
     scheduled_time VARCHAR(50),
     assigned_to_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     notes TEXT,
+    is_demo INTEGER DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 5. Recycling Centres (Fictional / Sample marked clearly)
+-- 5. Recycling Centres (Verified public locations & source attribution)
 CREATE TABLE IF NOT EXISTS recycling_centres (
     id SERIAL PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
@@ -116,6 +119,8 @@ CREATE TABLE IF NOT EXISTS recycling_centres (
     contact_email VARCHAR(100),
     opening_hours VARCHAR(100),
     description TEXT,
+    source_reference TEXT,
+    verification_status VARCHAR(50) DEFAULT 'Requires Confirmation',
     is_sample BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -128,7 +133,9 @@ CREATE TABLE IF NOT EXISTS educational_content (
     description TEXT NOT NULL,
     examples TEXT NOT NULL,
     disposal_action TEXT NOT NULL,
+    tips TEXT,
     icon VARCHAR(50),
+    image_url TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -153,6 +160,7 @@ CREATE TABLE IF NOT EXISTS reuse_listings (
     photo_url TEXT,
     location_address TEXT NOT NULL,
     availability_status VARCHAR(30) DEFAULT 'Available' CHECK (availability_status IN ('Available', 'Requested', 'Completed', 'Cancelled')),
+    is_demo INTEGER DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -177,6 +185,7 @@ CREATE TABLE IF NOT EXISTS green_point_transactions (
     activity_type VARCHAR(50) NOT NULL,
     description TEXT NOT NULL,
     reference_id VARCHAR(50),
+    is_demo INTEGER DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 

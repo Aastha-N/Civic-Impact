@@ -19,7 +19,7 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/StatCard';
 
 export const WastePickupPage = () => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isCitizen } = useAuth();
   const [pickups, setPickups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -133,19 +133,21 @@ export const WastePickupPage = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            if (!isAuthenticated) {
-              window.location.assign('/login');
-              return;
-            }
-            setCreateModalOpen(true);
-          }}
-          className="flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-md shadow-teal-600/20 transition transform hover:-translate-y-0.5"
-        >
-          <PlusCircle size={16} />
-          <span>Schedule Waste Pickup</span>
-        </button>
+        {(!isAuthenticated || isCitizen) && (
+          <button
+            onClick={() => {
+              if (!isAuthenticated) {
+                window.location.assign('/login');
+                return;
+              }
+              setCreateModalOpen(true);
+            }}
+            className="flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-md shadow-teal-600/20 transition transform hover:-translate-y-0.5"
+          >
+            <PlusCircle size={16} />
+            <span>Schedule Waste Pickup</span>
+          </button>
+        )}
       </div>
 
       {/* Rewards callout banner */}

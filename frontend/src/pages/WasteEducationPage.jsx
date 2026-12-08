@@ -10,13 +10,13 @@ import {
   Search,
   Sparkles,
   CheckCircle2,
-  HelpCircle,
-  Award
+  Recycle,
+  Lightbulb
 } from 'lucide-react';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 
 export const WasteEducationPage = () => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isCitizen } = useAuth();
   const [topics, setTopics] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -28,6 +28,20 @@ export const WasteEducationPage = () => {
   const [score, setScore] = useState(0);
   const [quizFinished, setQuizFinished] = useState(false);
   const [claimMessage, setClaimMessage] = useState('');
+
+  const categories = [
+    'All',
+    'Wet Waste',
+    'Dry Waste',
+    'Plastic Waste',
+    'Paper & Cardboard',
+    'Glass & Metal',
+    'E-Waste',
+    'Hazardous Waste',
+    'Composting',
+    'Recycling',
+    'Waste Reduction & Reuse'
+  ];
 
   const quizQuestions = [
     {
@@ -90,8 +104,8 @@ export const WasteEducationPage = () => {
       setCurrentQuestion(currentQuestion + 1);
     } else {
       setQuizFinished(true);
-      if (isAuthenticated) {
-        educationAPI.takeQuiz({ quizScore: 100 })
+      if (isAuthenticated && isCitizen) {
+        educationAPI.takeQuiz({ topicId: 1, quizScore: 100 })
           .then((res) => {
             setClaimMessage(res.data.message);
           })
@@ -118,6 +132,12 @@ export const WasteEducationPage = () => {
         return <Cpu size={22} className="text-teal-500" />;
       case 'AlertTriangle':
         return <AlertTriangle size={22} className="text-amber-500" />;
+      case 'BookOpen':
+        return <BookOpen size={22} className="text-indigo-500" />;
+      case 'Recycle':
+        return <Recycle size={22} className="text-emerald-600" />;
+      case 'Sparkles':
+        return <Sparkles size={22} className="text-purple-500" />;
       default:
         return <Package size={22} className="text-blue-500" />;
     }
@@ -132,10 +152,10 @@ export const WasteEducationPage = () => {
           <span>Waste Segregation & Educational Academy</span>
         </div>
         <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-          How to Segregate Waste Responsibly
+          How to Segregate & Manage Waste Responsibly
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-          Proper source segregation turns 85% of municipal refuse into valuable bio-fertilizers and circular secondary manufacturing inputs.
+          Proper source segregation turns municipal refuse into valuable compost, clean recyclables, and safe circular material streams.
         </p>
       </div>
 
@@ -143,11 +163,11 @@ export const WasteEducationPage = () => {
       <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="space-y-2 text-center md:text-left">
           <span className="px-3 py-1 rounded-full bg-amber-400 text-amber-950 text-xs font-black uppercase tracking-wider inline-block">
-            +15 Green Points Quiz
+            {isCitizen || !isAuthenticated ? '+15 Green Points Quiz' : 'Interactive Knowledge Check'}
           </span>
           <h2 className="text-xl sm:text-2xl font-black">Test Your Segregation Knowledge</h2>
           <p className="text-xs text-slate-300 max-w-lg">
-            Answer 4 quick practical questions regarding wet waste, recyclables, e-waste, and household hazards to earn Green Points!
+            Answer 4 practical questions regarding wet waste, recyclables, e-waste, and household hazards!
           </p>
         </div>
 
@@ -221,72 +241,101 @@ export const WasteEducationPage = () => {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-2">
-          {['All', 'Wet Waste', 'Dry Waste', 'E-Waste', 'Hazardous Waste'].map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setActiveCategory(cat)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
-                activeCategory === cat
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex flex-wrap gap-2">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setActiveCategory(cat)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                  activeCategory === cat
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
 
-        <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search items (e.g. peel, battery)..."
-            className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-emerald-500"
-          />
-        </form>
+          <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-72 shrink-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search items (e.g. peel, battery)..."
+              className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-emerald-500"
+            />
+          </form>
+        </div>
       </div>
 
       {/* Topics Grid */}
       {loading ? (
         <LoadingSpinner label="Loading Segregation Guidelines..." />
+      ) : topics.length === 0 ? (
+        <div className="text-center py-12 bg-white rounded-3xl border border-slate-200 text-xs text-slate-400">
+          No waste education guides found matching your filter.
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {topics.map((t) => (
             <div
               key={t.id}
-              className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4 hover:shadow-md transition"
+              className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4 hover:shadow-md transition flex flex-col justify-between"
             >
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center shadow-xs">
-                    {getIcon(t.icon)}
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                      {t.category}
-                    </span>
-                    <h3 className="text-base font-bold text-slate-900 mt-0.5">{t.title}</h3>
+              <div className="space-y-4">
+                <div className="flex items-start justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center shadow-xs">
+                      {getIcon(t.icon)}
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                        {t.category}
+                      </span>
+                      <h3 className="text-base font-bold text-slate-900 mt-0.5">{t.title}</h3>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <p className="text-xs text-slate-600 leading-relaxed">{t.description}</p>
+                {t.image_url && (
+                  <div className="relative h-48 w-full rounded-2xl overflow-hidden bg-slate-50 shadow-xs border border-slate-100">
+                    <img
+                      src={t.image_url}
+                      alt={t.title}
+                      className="w-full h-full object-cover hover:scale-105 transition duration-500"
+                      loading="lazy"
+                    />
+                  </div>
+                )}
 
-              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 space-y-1.5 text-xs">
-                <strong className="text-slate-850 font-bold block">Everyday Examples:</strong>
-                <p className="text-slate-600">{t.examples}</p>
-              </div>
+                <p className="text-xs text-slate-600 leading-relaxed">{t.description}</p>
 
-              <div className="p-3.5 bg-emerald-50/60 rounded-2xl border border-emerald-100 space-y-1.5 text-xs text-emerald-950">
-                <strong className="text-emerald-800 font-bold block flex items-center gap-1.5">
-                  <CheckCircle2 size={14} />
-                  <span>Correct Disposal Action:</span>
-                </strong>
-                <p className="leading-snug">{t.disposal_action}</p>
+                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 space-y-1 text-xs">
+                  <strong className="text-slate-800 font-bold block">Everyday Examples:</strong>
+                  <p className="text-slate-600">{t.examples}</p>
+                </div>
+
+                <div className="p-3.5 bg-emerald-50/60 rounded-2xl border border-emerald-100 space-y-1 text-xs text-emerald-950">
+                  <strong className="text-emerald-800 font-bold flex items-center gap-1.5">
+                    <CheckCircle2 size={14} />
+                    <span>Correct Disposal Method:</span>
+                  </strong>
+                  <p className="leading-snug">{t.disposal_action}</p>
+                </div>
+
+                {t.tips && (
+                  <div className="p-3.5 bg-amber-50/70 rounded-2xl border border-amber-100 space-y-1 text-xs text-amber-950">
+                    <strong className="text-amber-800 font-bold flex items-center gap-1.5">
+                      <Lightbulb size={14} />
+                      <span>Practical Environmental Tip:</span>
+                    </strong>
+                    <p className="leading-snug">{t.tips}</p>
+                  </div>
+                )}
               </div>
             </div>
           ))}

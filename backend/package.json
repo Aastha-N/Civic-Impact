@@ -7,6 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node database/seed.js",
+    "sync-reference": "node database/syncReferenceData.js",
+    "tag-demo": "node database/tagDemoData.js",
     "test": "node test/api-test.js"
   },
   "keywords": [
@@ -25,6 +27,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "google-auth-library": "^11.3.4",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",

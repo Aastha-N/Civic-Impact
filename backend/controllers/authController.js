@@ -1,10 +1,13 @@
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const { OAuth2Client } = require('google-auth-library');
 const { query } = require('../config/db');
 const { awardGreenPoints, createNotification } = require('../services/notificationService');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'civic_impact_jwt_secret_token_key_2026_super_safe';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 /**
  * Register Citizen
@@ -44,10 +47,10 @@ async function register(req, res) {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    // Default role is citizen
+    // Default role is citizen, is_demo = 0
     const insertSql = `
-      INSERT INTO users (name, email, phone, password_hash, address, role, green_points, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, 'citizen', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      INSERT INTO users (name, email, phone, password_hash, address, role, green_points, is_demo, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, 'citizen', 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       RETURNING id, name, email, phone, address, role, green_points, created_at;
     `;
     const insertRes = await query(insertSql, [name.trim(), email.trim().toLowerCase(), phone.trim(), passwordHash, address.trim()]);
@@ -58,7 +61,8 @@ async function register(req, res) {
       userId: newUser.id,
       points: 20,
       activityType: 'Welcome Bonus',
-      description: 'Joined Civic Impact Community'
+      description: 'Joined Civic Impact Community',
+      referenceId: `WELCOME_${newUser.id}`
     });
 
     await createNotification({
@@ -263,9 +267,128 @@ async function getUserActivity(req, res) {
   }
 }
 
+/**
+ * Google OAuth Authentication (Login or Register)
+ */
+async function googleLogin(req, res) {
+  try {
+    const { credential, idToken } = req.body;
+    const tokenToVerify = credential || idToken;
+
+    if (!tokenToVerify) {
+      return res.status(400).json({
+        success: false,
+        message: 'Google sign-in was cancelled or no credential token was provided.'
+      });
+    }
+
+    const googleClientId = process.env.GOOGLE_CLIENT_ID;
+    if (!googleClientId) {
+      return res.status(503).json({
+        success: false,
+        message: 'Google OAuth is not configured yet on the backend (GOOGLE_CLIENT_ID missing).'
+      });
+    }
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken: tokenToVerify,
+      audience: googleClientId
+    });
+    const payload = ticket.getPayload();
+
+    if (!payload || !payload.email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Google account did not return a valid email address.'
+      });
+    }
+
+    if (payload.email_verified === false || payload.email_verified === 'false') {
+      return res.status(401).json({
+        success: false,
+        message: 'Your Google email address must be verified before signing in.'
+      });
+    }
+
+    const { email, name, picture } = payload;
+
+    // Check if user already exists with this email (prevent duplicate accounts)
+    const existing = await query('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email.trim()]);
+    let user;
+    let isNewUser = false;
+
+    if (existing.rows.length > 0) {
+      // Link existing account & update avatar if available
+      user = existing.rows[0];
+      if (picture && !user.avatar_url) {
+        await query('UPDATE users SET avatar_url = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [picture, user.id]);
+        user.avatar_url = picture;
+      }
+    } else {
+      // New User - register as Citizen with unguessable random hash (no Google password stored)
+      isNewUser = true;
+      const salt = await bcrypt.genSalt(10);
+      const randomSecret = crypto.randomBytes(32).toString('hex');
+      const generatedPassword = await bcrypt.hash(randomSecret, salt);
+
+      const insertSql = `
+        INSERT INTO users (name, email, phone, password_hash, address, role, green_points, avatar_url, is_demo, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, 'citizen', 0, $6, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        RETURNING id, name, email, phone, address, role, green_points, avatar_url, created_at;
+      `;
+      const insertRes = await query(insertSql, [
+        name || email.split('@')[0],
+        email.trim().toLowerCase(),
+        'Not provided',
+        generatedPassword,
+        'Address not specified (Google Account)',
+        picture || null
+      ]);
+      user = insertRes.rows[0];
+
+      // Welcome bonus points (+20)
+      await awardGreenPoints({
+        userId: user.id,
+        points: 20,
+        activityType: 'Welcome Bonus',
+        description: 'Joined Civic Impact Community via Google',
+        referenceId: `WELCOME_${user.id}`
+      });
+
+      await createNotification({
+        userId: user.id,
+        title: 'Welcome to Civic Impact! 🌍',
+        message: 'Thank you for joining via Google. Explore complaints, waste pickups, and community reuse!',
+        type: 'system'
+      });
+
+      // Refresh to get points
+      const freshUser = await query('SELECT id, name, email, phone, address, role, green_points, avatar_url, created_at FROM users WHERE id = $1', [user.id]);
+      user = freshUser.rows[0];
+    }
+
+    delete user.password_hash;
+    const token = jwt.sign({ userId: user.id, role: user.role }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+
+    res.json({
+      success: true,
+      message: isNewUser ? 'Google registration successful! 20 Welcome Points awarded.' : 'Google sign-in successful.',
+      token,
+      user
+    });
+  } catch (err) {
+    console.error('Google auth error:', err);
+    res.status(401).json({
+      success: false,
+      message: 'Google authentication failed: ' + (err.message || 'Invalid token')
+    });
+  }
+}
+
 module.exports = {
   register,
   login,
+  googleLogin,
   getProfile,
   updateProfile,
   changePassword,

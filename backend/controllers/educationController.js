@@ -82,15 +82,15 @@ async function completeQuiz(req, res) {
  */
 async function createTopic(req, res) {
   try {
-    const { title, category, description, examples, disposal_action, icon } = req.body;
+    const { title, category, description, examples, disposal_action, tips, icon, image_url } = req.body;
 
     if (!title || !category || !description || !disposal_action) {
       return res.status(400).json({ success: false, message: 'Title, category, description, and disposal action are required.' });
     }
 
     const insertSql = `
-      INSERT INTO educational_content (title, category, description, examples, disposal_action, icon, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
+      INSERT INTO educational_content (title, category, description, examples, disposal_action, tips, icon, image_url, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP)
       RETURNING *;
     `;
 
@@ -100,7 +100,9 @@ async function createTopic(req, res) {
       description.trim(),
       examples ? examples.trim() : '',
       disposal_action.trim(),
-      icon || 'Recycle'
+      tips ? tips.trim() : null,
+      icon || 'Recycle',
+      image_url ? image_url.trim() : null
     ]);
 
     res.status(201).json({
@@ -120,7 +122,7 @@ async function createTopic(req, res) {
 async function updateTopic(req, res) {
   try {
     const { id } = req.params;
-    const { title, category, description, examples, disposal_action, icon } = req.body;
+    const { title, category, description, examples, disposal_action, tips, icon, image_url } = req.body;
 
     const updateSql = `
       UPDATE educational_content
@@ -129,8 +131,10 @@ async function updateTopic(req, res) {
           description = COALESCE($3, description),
           examples = COALESCE($4, examples),
           disposal_action = COALESCE($5, disposal_action),
-          icon = COALESCE($6, icon)
-      WHERE id = $7
+          tips = COALESCE($6, tips),
+          icon = COALESCE($7, icon),
+          image_url = COALESCE($8, image_url)
+      WHERE id = $9
       RETURNING *;
     `;
 
@@ -140,7 +144,9 @@ async function updateTopic(req, res) {
       description ? description.trim() : null,
       examples ? examples.trim() : null,
       disposal_action ? disposal_action.trim() : null,
+      tips ? tips.trim() : null,
       icon || null,
+      image_url ? image_url.trim() : null,
       id
     ]);
 

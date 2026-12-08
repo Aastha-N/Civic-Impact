@@ -59,6 +59,17 @@ export const AuthProvider = ({ children }) => {
     return res.data;
   };
 
+  const googleLogin = async (credential) => {
+    const res = await authAPI.googleLogin({ credential });
+    if (res.data.success) {
+      setToken(res.data.token);
+      setUser(res.data.user);
+      localStorage.setItem('civic_token', res.data.token);
+      localStorage.setItem('civic_user', JSON.stringify(res.data.user));
+    }
+    return res.data;
+  };
+
   const logout = () => {
     setUser(null);
     setToken(null);
@@ -82,6 +93,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     login,
     register,
+    googleLogin,
     logout,
     refreshProfile,
     updateUserData

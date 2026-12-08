@@ -18,19 +18,37 @@ async function createNotification({ userId, title, message, type = 'general', re
 }
 
 /**
- * Awards Green Points and records transaction history
+ * Awards Green Points and records transaction history (Citizens only, idempotent per referenceId)
  */
 async function awardGreenPoints({ userId, points, activityType, description, referenceId = null }) {
   try {
-    if (!points || points <= 0) return;
+    if (!points || points <= 0) return null;
+
+    // Verify recipient is a citizen (never award points to admin or service_team)
+    const roleCheck = await query('SELECT id, role FROM users WHERE id = $1', [userId]);
+    if (roleCheck.rows.length === 0 || roleCheck.rows[0].role !== 'citizen') {
+      return null;
+    }
+
+    // Prevent duplicate awards for the same reference_id and activity_type
+    const refStr = referenceId !== null && referenceId !== undefined ? String(referenceId) : null;
+    if (refStr) {
+      const existing = await query(
+        'SELECT id FROM green_point_transactions WHERE user_id = $1 AND activity_type = $2 AND reference_id = $3',
+        [userId, activityType, refStr]
+      );
+      if (existing.rows.length > 0) {
+        return null;
+      }
+    }
 
     // 1. Record transaction in green_point_transactions
     const transSql = `
-      INSERT INTO green_point_transactions (user_id, points, activity_type, description, reference_id, created_at)
-      VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
+      INSERT INTO green_point_transactions (user_id, points, activity_type, description, reference_id, is_demo, created_at)
+      VALUES ($1, $2, $3, $4, $5, 0, CURRENT_TIMESTAMP)
       RETURNING id, points;
     `;
-    await query(transSql, [userId, points, activityType, description, referenceId ? String(referenceId) : null]);
+    await query(transSql, [userId, points, activityType, description, refStr]);
 
     // 2. Increment user's total green points
     const userSql = `

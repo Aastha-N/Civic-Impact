@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   adminAPI,
   complaintAPI,
@@ -17,13 +18,15 @@ import {
   BookOpen,
   Trophy,
   Search,
-  Filter,
   Plus,
   Edit,
   Trash,
-  CheckCircle,
-  Clock,
-  AlertTriangle
+  Wrench,
+  BarChart3,
+  Activity,
+  Phone,
+  Mail,
+  Calendar
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { StatusBadge, PriorityBadge } from '../components/common/StatusBadge';
@@ -31,7 +34,9 @@ import { Modal } from '../components/common/Modal';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 
 export const AdminDashboard = () => {
-  const [activeTab, setActiveTab] = useState('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(urlTab || 'overview');
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -43,6 +48,26 @@ export const AdminDashboard = () => {
   const [centres, setCentres] = useState([]);
   const [topics, setTopics] = useState([]);
   const [serviceMembers, setServiceMembers] = useState([]);
+
+  // Create Service Team Account
+const [staffForm, setStaffForm] = useState({
+  name: '',
+  email: '',
+  phone: '',
+  password: '',
+  address: ''
+});
+const [staffSubmitting, setStaffSubmitting] = useState(false);
+const [staffMessage, setStaffMessage] = useState('');
+
+  // Filters
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState('All');
+  const [complaintSearch, setComplaintSearch] = useState('');
+  const [complaintStatusFilter, setComplaintStatusFilter] = useState('All');
+  const [complaintPriorityFilter, setComplaintPriorityFilter] = useState('All');
+  const [pickupSearch, setPickupSearch] = useState('');
+  const [pickupStatusFilter, setPickupStatusFilter] = useState('All');
 
   // Assignment Modal
   const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -71,7 +96,9 @@ export const AdminDashboard = () => {
     contact_phone: '',
     contact_email: '',
     opening_hours: '',
-    description: ''
+    description: '',
+    source_reference: '',
+    verification_status: 'Requires Confirmation'
   });
   const [editingCentreId, setEditingCentreId] = useState(null);
 
@@ -83,13 +110,49 @@ export const AdminDashboard = () => {
     description: '',
     examples: '',
     disposal_action: '',
-    icon: 'Package'
+    tips: '',
+    icon: 'Package',
+    image_url: ''
   });
   const [editingTopicId, setEditingTopicId] = useState(null);
+  const handleCreateStaff = async (e) => {
+  e.preventDefault();
+  setStaffSubmitting(true);
+  setStaffMessage('');
+
+  try {
+    await adminAPI.createServiceTeam(staffForm);
+
+    setStaffMessage('Service Team account created successfully!');
+    setStaffForm({
+      name: '',
+      email: '',
+      phone: '',
+      password: '',
+      address: ''
+    });
+
+    const response = await adminAPI.getServiceTeam();
+    setServiceMembers(response.data.members || []);
+  } catch (error) {
+    setStaffMessage(
+      error.response?.data?.message || 'Failed to create account.'
+    );
+  } finally {
+    setStaffSubmitting(false);
+  }
+};
+
+  const validTabs = ['overview', 'users', 'team', 'complaints', 'pickups', 'listings', 'centres', 'education', 'analytics'];
 
   useEffect(() => {
     fetchInitialData();
   }, []);
+
+  useEffect(() => {
+    const nextTab = urlTab && validTabs.includes(urlTab) ? urlTab : 'overview';
+    loadTabData(nextTab, false);
+  }, [urlTab]);
 
   const fetchInitialData = async () => {
     try {
@@ -107,17 +170,39 @@ export const AdminDashboard = () => {
     }
   };
 
-  const loadTabData = async (tab) => {
+  const loadTabData = async (tab, updateUrl = true) => {
     setActiveTab(tab);
+    if (updateUrl) {
+      setSearchParams(tab === 'overview' ? {} : { tab });
+    }
     try {
-      if (tab === 'users') {
-        const res = await adminAPI.getUsers();
+      if (tab === 'overview' || tab === 'analytics') {
+        const [statsRes, teamRes] = await Promise.all([
+          adminAPI.getStats(),
+          adminAPI.getServiceTeam()
+        ]);
+        if (statsRes.data.success) setStats(statsRes.data.stats);
+        if (teamRes.data.success) setServiceMembers(teamRes.data.members);
+      } else if (tab === 'users') {
+        const res = await adminAPI.getUsers({ role: userRoleFilter, search: userSearch });
         if (res.data.success) setUsers(res.data.users);
+      } else if (tab === 'team') {
+        const res = await adminAPI.getServiceTeam();
+        if (res.data.success) setServiceMembers(res.data.members);
       } else if (tab === 'complaints') {
-        const res = await complaintAPI.getComplaints({ myOnly: 'false' });
+        const res = await complaintAPI.getComplaints({
+          myOnly: 'false',
+          search: complaintSearch,
+          status: complaintStatusFilter,
+          priority: complaintPriorityFilter
+        });
         if (res.data.success) setComplaints(res.data.complaints);
       } else if (tab === 'pickups') {
-        const res = await pickupAPI.getPickups({ myOnly: 'false' });
+        const res = await pickupAPI.getPickups({
+          myOnly: 'false',
+          search: pickupSearch,
+          status: pickupStatusFilter
+        });
         if (res.data.success) setPickups(res.data.pickups);
       } else if (tab === 'listings') {
         const res = await listingAPI.getListings();
@@ -134,11 +219,24 @@ export const AdminDashboard = () => {
     }
   };
 
+  // Reload filtered directory/tables when dropdown filters change
+  useEffect(() => {
+    if (activeTab === 'users') loadTabData('users', false);
+  }, [userRoleFilter]);
+
+  useEffect(() => {
+    if (activeTab === 'complaints') loadTabData('complaints', false);
+  }, [complaintStatusFilter, complaintPriorityFilter]);
+
+  useEffect(() => {
+    if (activeTab === 'pickups') loadTabData('pickups', false);
+  }, [pickupStatusFilter]);
+
   // User Role Update
   const handleRoleChange = async (userId, newRole) => {
     try {
       await adminAPI.updateUserRole(userId, { role: newRole });
-      loadTabData('users');
+      await Promise.all([loadTabData('users', false), fetchInitialData()]);
     } catch (err) {
       alert(err.response?.data?.message || 'Error updating role');
     }
@@ -154,7 +252,7 @@ export const AdminDashboard = () => {
         note: assignNote
       });
       setAssignModalOpen(false);
-      loadTabData('complaints');
+      await Promise.all([loadTabData('complaints', false), fetchInitialData()]);
     } catch (err) {
       alert(err.response?.data?.message || 'Error assigning complaint');
     }
@@ -170,7 +268,7 @@ export const AdminDashboard = () => {
         priorityReason: overrideReason
       });
       setPriorityModalOpen(false);
-      loadTabData('complaints');
+      await Promise.all([loadTabData('complaints', false), fetchInitialData()]);
     } catch (err) {
       alert(err.response?.data?.message || 'Error overriding priority');
     }
@@ -187,7 +285,7 @@ export const AdminDashboard = () => {
         assigned_to_user_id: pickupServiceId || null
       });
       setScheduleModalOpen(false);
-      loadTabData('pickups');
+      await Promise.all([loadTabData('pickups', false), fetchInitialData()]);
     } catch (err) {
       alert(err.response?.data?.message || 'Error scheduling pickup');
     }
@@ -204,7 +302,7 @@ export const AdminDashboard = () => {
       }
       setCentreModalOpen(false);
       setEditingCentreId(null);
-      loadTabData('centres');
+      await Promise.all([loadTabData('centres', false), fetchInitialData()]);
     } catch (err) {
       alert(err.response?.data?.message || 'Error saving recycling centre');
     }
@@ -214,7 +312,7 @@ export const AdminDashboard = () => {
     if (!window.confirm('Are you sure you want to delete this recycling centre?')) return;
     try {
       await recyclingAPI.deleteCentre(id);
-      loadTabData('centres');
+      await Promise.all([loadTabData('centres', false), fetchInitialData()]);
     } catch (err) {
       alert(err.response?.data?.message || 'Error deleting centre');
     }
@@ -231,7 +329,7 @@ export const AdminDashboard = () => {
       }
       setTopicModalOpen(false);
       setEditingTopicId(null);
-      loadTabData('education');
+      loadTabData('education', false);
     } catch (err) {
       alert(err.response?.data?.message || 'Error saving topic');
     }
@@ -241,7 +339,7 @@ export const AdminDashboard = () => {
     if (!window.confirm('Delete this educational topic?')) return;
     try {
       await educationAPI.deleteTopic(id);
-      loadTabData('education');
+      loadTabData('education', false);
     } catch (err) {
       alert(err.response?.data?.message || 'Error deleting topic');
     }
@@ -252,7 +350,7 @@ export const AdminDashboard = () => {
     if (!window.confirm('Moderate & remove this item listing?')) return;
     try {
       await listingAPI.deleteListing(id);
-      loadTabData('listings');
+      loadTabData('listings', false);
     } catch (err) {
       alert(err.response?.data?.message || 'Error deleting listing');
     }
@@ -263,13 +361,15 @@ export const AdminDashboard = () => {
   }
 
   const tabs = [
-    { id: 'overview', label: 'Overview & KPIs', icon: ShieldCheck },
+    { id: 'overview', label: 'Overview', icon: ShieldCheck },
+    { id: 'users', label: 'Citizen Directory', icon: Users },
+    { id: 'team', label: 'Service Team', icon: Wrench },
     { id: 'complaints', label: 'Complaints', icon: ShieldAlert },
     { id: 'pickups', label: 'Waste Pickups', icon: Trash2 },
-    { id: 'users', label: 'User Directory', icon: Users },
-    { id: 'listings', label: 'Reuse Moderation', icon: Gift },
     { id: 'centres', label: 'Recycling Centres', icon: MapPin },
     { id: 'education', label: 'Waste Education', icon: BookOpen },
+    { id: 'listings', label: 'Reuse Moderation', icon: Gift },
+    { id: 'analytics', label: 'Platform Analytics', icon: BarChart3 },
   ];
 
   return (
@@ -279,11 +379,11 @@ export const AdminDashboard = () => {
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-xs font-bold mb-2">
             <ShieldCheck size={14} />
-            <span>Municipal Administrator Portal</span>
+            <span>Municipal Administrator Control Centre</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black">Civic Impact Administration</h1>
           <p className="text-xs text-slate-400 mt-1">
-            Platform governance, complaint triage, resource assignments, and community sustainability analytics.
+            Live database governance, citizen directory, complaint assignments, and municipal analytics.
           </p>
         </div>
 
@@ -315,16 +415,16 @@ export const AdminDashboard = () => {
         })}
       </div>
 
-      {/* Tab 1: Overview & KPIs */}
+      {/* Tab 1: Overview */}
       {activeTab === 'overview' && stats && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <StatCard
               title="Registered Citizens"
-              value={stats.users.total}
+              value={stats.users.citizens}
               icon={Users}
               color="blue"
-              subtitle={`${serviceMembers.length} Service Team Members`}
+              subtitle={`${stats.users.serviceTeam} Service Team • ${stats.users.total} Total Users`}
             />
             <StatCard
               title="Total Complaints"
@@ -338,239 +438,577 @@ export const AdminDashboard = () => {
               value={stats.pickups.total}
               icon={Trash2}
               color="teal"
-              subtitle={`${stats.pickups.completed} Collections Handled`}
+              subtitle={`${stats.pickups.completed} Completed • ${stats.pickups.pending} Active`}
             />
             <StatCard
-              title="Green Points Awarded"
+              title="Green Points Distributed"
               value={stats.greenPointsAwarded}
               icon={Trophy}
               color="emerald"
-              subtitle="Community Civic Rewards"
+              subtitle={`${stats.recyclingCentresCount} Verified Recycling Facilities`}
             />
           </div>
 
-          {/* Breakdown cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Recent Live Platform Activity */}
+            <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <Activity size={18} className="text-emerald-600" />
+                  <h3 className="text-sm font-bold text-slate-900">Recent Platform Activities (Live DB)</h3>
+                </div>
+                <span className="text-[11px] text-slate-400">Real-time activity feed</span>
+              </div>
+
+              {!stats.recentActivities || stats.recentActivities.length === 0 ? (
+                <p className="text-xs text-slate-400 py-8 text-center">
+                  No recent citizen or field activities logged in the database yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {stats.recentActivities.map((act, idx) => (
+                    <div key={`${act.activity_kind}-${act.ref_id}-${idx}`} className="py-3 flex items-center justify-between gap-4 text-xs">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            act.activity_kind === 'complaint'
+                              ? 'bg-amber-50 text-amber-700'
+                              : act.activity_kind === 'pickup'
+                              ? 'bg-teal-50 text-teal-700'
+                              : 'bg-blue-50 text-blue-700'
+                          }`}>
+                            {act.activity_kind}
+                          </span>
+                          <span className="font-bold text-slate-800 truncate">{act.summary}</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          By {act.actor_name || 'System User'} • Ref #{act.ref_id}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <StatusBadge status={act.status} />
+                        <span className="block text-[10px] text-slate-400 mt-1">
+                          {new Date(act.created_at).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Category Breakdown */}
             <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
               <h3 className="text-sm font-bold text-slate-800">Complaints by Category</h3>
-              <div className="space-y-2">
-                {stats.complaints.byCategory.map((cat) => (
-                  <div key={cat.category} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-50">
-                    <span className="font-semibold text-slate-700">{cat.category}</span>
-                    <span className="px-2 py-0.5 bg-slate-100 font-bold rounded-md text-slate-800">{cat.count}</span>
-                  </div>
-                ))}
-              </div>
+              {stats.complaints.byCategory.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4">No complaints logged yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {stats.complaints.byCategory.map((cat) => (
+                    <div key={cat.category} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-50">
+                      <span className="font-semibold text-slate-700">{cat.category}</span>
+                      <span className="px-2 py-0.5 bg-slate-100 font-bold rounded-md text-slate-800">{cat.count}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab: Platform Analytics */}
+      {activeTab === 'analytics' && stats && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <StatCard title="Total Platform Users" value={stats.users.total} icon={Users} color="blue" subtitle={`${stats.users.citizens} Citizens • ${stats.users.serviceTeam} Field Staff`} />
+            <StatCard title="Resolution Rate" value={stats.complaints.total ? `${Math.round((stats.complaints.resolved / stats.complaints.total) * 100)}%` : '0%'} icon={ShieldCheck} color="emerald" subtitle={`${stats.complaints.resolved} of ${stats.complaints.total} complaints resolved`} />
+            <StatCard title="Pickup Completion" value={stats.pickups.total ? `${Math.round((stats.pickups.completed / stats.pickups.total) * 100)}%` : '0%'} icon={Trash2} color="teal" subtitle={`${stats.pickups.completed} of ${stats.pickups.total} waste pickups completed`} />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+              <h3 className="text-sm font-bold text-slate-800">Complaints Breakdown by Category</h3>
+              {stats.complaints.byCategory.length === 0 ? (
+                <p className="text-xs text-slate-400">No complaint data recorded yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {stats.complaints.byCategory.map((cat) => (
+                    <div key={cat.category} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-50">
+                      <span className="font-semibold text-slate-700">{cat.category}</span>
+                      <span className="px-2.5 py-0.5 bg-slate-100 font-bold rounded-md text-slate-800">{cat.count}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
-              <h3 className="text-sm font-bold text-slate-800">Complaints by Priority</h3>
-              <div className="space-y-2">
-                {stats.complaints.byPriority.map((p) => (
-                  <div key={p.priority} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-50">
-                    <PriorityBadge priority={p.priority} />
-                    <span className="px-2 py-0.5 bg-slate-100 font-bold rounded-md text-slate-800">{p.count} issues</span>
-                  </div>
-                ))}
-              </div>
+              <h3 className="text-sm font-bold text-slate-800">Complaints Breakdown by Priority</h3>
+              {stats.complaints.byPriority.length === 0 ? (
+                <p className="text-xs text-slate-400">No priority data recorded yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {stats.complaints.byPriority.map((p) => (
+                    <div key={p.priority} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-50">
+                      <PriorityBadge priority={p.priority} />
+                      <span className="px-2.5 py-0.5 bg-slate-100 font-bold rounded-md text-slate-800">{p.count} issues</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* Tab 2: Complaints Management */}
+      {/* Tab: Complaints Management */}
       {activeTab === 'complaints' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">Complaints Dispatch & Triage</h3>
-            <span className="text-xs text-slate-500">{complaints.length} Total Complaints</span>
+          <div className="p-5 border-b border-slate-100 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">Complaints Dispatch & Triage</h3>
+              <span className="text-xs text-slate-500">{complaints.length} Complaints Found</span>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                loadTabData('complaints', false);
+              }}
+              className="flex flex-col sm:flex-row gap-2"
+            >
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                <input
+                  type="text"
+                  value={complaintSearch}
+                  onChange={(e) => setComplaintSearch(e.target.value)}
+                  placeholder="Search ID, citizen, title, or address..."
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+              <select
+                value={complaintStatusFilter}
+                onChange={(e) => setComplaintStatusFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+              >
+                <option value="All">Status: All</option>
+                <option value="Submitted">Submitted</option>
+                <option value="Under Review">Under Review</option>
+                <option value="Assigned">Assigned</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Resolved">Resolved</option>
+                <option value="Closed">Closed</option>
+              </select>
+              <select
+                value={complaintPriorityFilter}
+                onChange={(e) => setComplaintPriorityFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+              >
+                <option value="All">Priority: All</option>
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+              </select>
+              <button type="submit" className="px-4 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-bold">
+                Filter
+              </button>
+            </form>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-100">
-                <tr>
-                  <th className="p-3.5">Complaint ID</th>
-                  <th className="p-3.5">Title & Category</th>
-                  <th className="p-3.5">Priority</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5">Assigned To</th>
-                  <th className="p-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {complaints.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/60 transition">
-                    <td className="p-3.5 font-bold text-slate-800">{c.complaint_id}</td>
-                    <td className="p-3.5 max-w-xs">
-                      <p className="font-bold text-slate-900 truncate">{c.title}</p>
-                      <p className="text-[11px] text-slate-500">{c.category} • {c.address}</p>
-                    </td>
-                    <td className="p-3.5">
-                      <PriorityBadge priority={c.priority} reason={c.priority_reason} />
-                    </td>
-                    <td className="p-3.5">
-                      <StatusBadge status={c.status} />
-                    </td>
-                    <td className="p-3.5 font-semibold text-slate-700">
-                      {c.assigned_to_name || <span className="text-slate-400 italic">Unassigned</span>}
-                    </td>
-                    <td className="p-3.5 text-right space-x-2">
-                      <button
-                        onClick={() => {
-                          setSelectedComplaint(c);
-                          setSelectedServiceId(c.assigned_to_user_id || '');
-                          setAssignNote('');
-                          setAssignModalOpen(true);
-                        }}
-                        className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg font-bold"
-                      >
-                        Assign Team
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSelectedComplaint(c);
-                          setOverridePriorityVal(c.priority);
-                          setOverrideReason('');
-                          setPriorityModalOpen(true);
-                        }}
-                        className="px-2.5 py-1 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg font-bold"
-                      >
-                        Override Priority
-                      </button>
-                    </td>
+            {complaints.length === 0 ? (
+              <p className="text-xs text-slate-400 py-10 text-center">No matching citizen complaints found in the database.</p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-100">
+                  <tr>
+                    <th className="p-3.5">Complaint & Date</th>
+                    <th className="p-3.5">Citizen</th>
+                    <th className="p-3.5">Issue, Category & Location</th>
+                    <th className="p-3.5">Priority</th>
+                    <th className="p-3.5">Status</th>
+                    <th className="p-3.5">Assigned To</th>
+                    <th className="p-3.5 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {complaints.map((c) => (
+                    <tr key={c.id} className="hover:bg-slate-50/60 transition">
+                      <td className="p-3.5 whitespace-nowrap">
+                        <p className="font-bold text-slate-800">{c.complaint_id}</p>
+                        <p className="text-[11px] text-slate-400">{new Date(c.created_at).toLocaleDateString()}</p>
+                      </td>
+                      <td className="p-3.5">
+                        <p className="font-semibold text-slate-800">{c.citizen_name || 'Resident'}</p>
+                        <p className="text-[11px] text-slate-500">{c.citizen_email || c.citizen_phone}</p>
+                      </td>
+                      <td className="p-3.5 max-w-xs">
+                        <span className="text-[10px] font-bold uppercase text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">{c.category}</span>
+                        <p className="font-bold text-slate-900 truncate mt-0.5">{c.title}</p>
+                        <p className="text-[11px] text-slate-500 line-clamp-1">{c.description}</p>
+                        <p className="text-[11px] text-slate-400 truncate mt-0.5">📍 {c.address}</p>
+                      </td>
+                      <td className="p-3.5">
+                        <PriorityBadge priority={c.priority} reason={c.priority_reason} />
+                      </td>
+                      <td className="p-3.5">
+                        <StatusBadge status={c.status} />
+                      </td>
+                      <td className="p-3.5 font-semibold text-slate-700">
+                        {c.assigned_to_name || <span className="text-slate-400 italic">Unassigned</span>}
+                      </td>
+                      <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          onClick={() => {
+                            setSelectedComplaint(c);
+                            setSelectedServiceId(c.assigned_to_user_id || '');
+                            setAssignNote('');
+                            setAssignModalOpen(true);
+                          }}
+                          className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg font-bold"
+                        >
+                          Assign Team
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSelectedComplaint(c);
+                            setOverridePriorityVal(c.priority);
+                            setOverrideReason('');
+                            setPriorityModalOpen(true);
+                          }}
+                          className="px-2.5 py-1 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg font-bold"
+                        >
+                          Priority
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
 
-      {/* Tab 3: Pickups Management */}
+      {/* Tab: Pickups Management */}
       {activeTab === 'pickups' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">Doorstep Waste Pickups Management</h3>
-            <span className="text-xs text-slate-500">{pickups.length} Total Requests</span>
+          <div className="p-5 border-b border-slate-100 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">Doorstep Waste Pickups Management</h3>
+              <span className="text-xs text-slate-500">{pickups.length} Requests Found</span>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                loadTabData('pickups', false);
+              }}
+              className="flex flex-col sm:flex-row gap-2"
+            >
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                <input
+                  type="text"
+                  value={pickupSearch}
+                  onChange={(e) => setPickupSearch(e.target.value)}
+                  placeholder="Search pickup ID, citizen name, or address..."
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+              <select
+                value={pickupStatusFilter}
+                onChange={(e) => setPickupStatusFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+              >
+                <option value="All">Status: All</option>
+                <option value="Requested">Requested</option>
+                <option value="Scheduled">Scheduled</option>
+                <option value="Assigned">Assigned</option>
+                <option value="Picked Up">Picked Up</option>
+                <option value="Completed">Completed</option>
+              </select>
+              <button type="submit" className="px-4 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-bold">
+                Filter
+              </button>
+            </form>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-100">
-                <tr>
-                  <th className="p-3.5">Pickup ID</th>
-                  <th className="p-3.5">Waste Type & Qty</th>
-                  <th className="p-3.5">Citizen & Address</th>
-                  <th className="p-3.5">Preferred Date/Time</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5">Assigned To</th>
-                  <th className="p-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {pickups.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/60 transition">
-                    <td className="p-3.5 font-bold text-slate-800">{p.pickup_id}</td>
-                    <td className="p-3.5">
-                      <p className="font-bold text-slate-900">{p.waste_type}</p>
-                      <p className="text-[11px] text-slate-500">{p.quantity}</p>
-                    </td>
-                    <td className="p-3.5 max-w-xs">
-                      <p className="font-semibold text-slate-800">{p.citizen_name}</p>
-                      <p className="text-[11px] text-slate-500 truncate">{p.pickup_address}</p>
-                    </td>
-                    <td className="p-3.5 text-slate-700">
-                      {p.scheduled_date || p.preferred_date} • {p.scheduled_time || p.preferred_time}
-                    </td>
-                    <td className="p-3.5">
-                      <StatusBadge status={p.status} />
-                    </td>
-                    <td className="p-3.5 font-semibold text-slate-700">
-                      {p.assigned_to_name || <span className="text-slate-400 italic">Unassigned</span>}
-                    </td>
-                    <td className="p-3.5 text-right">
-                      <button
-                        onClick={() => {
-                          setSelectedPickup(p);
-                          setScheduledDate(p.scheduled_date || p.preferred_date);
-                          setScheduledTime(p.scheduled_time || p.preferred_time);
-                          setPickupServiceId(p.assigned_to_user_id || '');
-                          setScheduleModalOpen(true);
-                        }}
-                        className="px-3 py-1 bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-lg font-bold"
-                      >
-                        Schedule / Assign
-                      </button>
-                    </td>
+            {pickups.length === 0 ? (
+              <p className="text-xs text-slate-400 py-10 text-center">No matching waste pickup requests found.</p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-100">
+                  <tr>
+                    <th className="p-3.5">Pickup ID</th>
+                    <th className="p-3.5">Waste Type & Qty</th>
+                    <th className="p-3.5">Citizen & Address</th>
+                    <th className="p-3.5">Preferred Date/Time</th>
+                    <th className="p-3.5">Status</th>
+                    <th className="p-3.5">Assigned To</th>
+                    <th className="p-3.5 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {pickups.map((p) => (
+                    <tr key={p.id} className="hover:bg-slate-50/60 transition">
+                      <td className="p-3.5 font-bold text-slate-800">{p.pickup_id}</td>
+                      <td className="p-3.5">
+                        <p className="font-bold text-slate-900">{p.waste_type}</p>
+                        <p className="text-[11px] text-slate-500">{p.quantity}</p>
+                      </td>
+                      <td className="p-3.5 max-w-xs">
+                        <p className="font-semibold text-slate-800">{p.citizen_name}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{p.pickup_address}</p>
+                      </td>
+                      <td className="p-3.5 text-slate-700">
+                        {p.scheduled_date || p.preferred_date} • {p.scheduled_time || p.preferred_time}
+                      </td>
+                      <td className="p-3.5">
+                        <StatusBadge status={p.status} />
+                      </td>
+                      <td className="p-3.5 font-semibold text-slate-700">
+                        {p.assigned_to_name || <span className="text-slate-400 italic">Unassigned</span>}
+                      </td>
+                      <td className="p-3.5 text-right">
+                        <button
+                          onClick={() => {
+                            setSelectedPickup(p);
+                            setScheduledDate(p.scheduled_date || p.preferred_date);
+                            setScheduledTime(p.scheduled_time || p.preferred_time);
+                            setPickupServiceId(p.assigned_to_user_id || '');
+                            setScheduleModalOpen(true);
+                          }}
+                          className="px-3 py-1 bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-lg font-bold"
+                        >
+                          Schedule / Assign
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
 
-      {/* Tab 4: Users Directory */}
+      {/* Tab: User Directory (Real Registered Users) */}
       {activeTab === 'users' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">User Directory & Role Permissions</h3>
-            <span className="text-xs text-slate-500">{users.length} Users Found</span>
+          <div className="p-5 border-b border-slate-100 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">Registered User Directory</h3>
+              <span className="text-xs text-slate-500">{users.length} Users Found</span>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                loadTabData('users', false);
+              }}
+              className="flex flex-col sm:flex-row gap-2"
+            >
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Search by name, email, phone, or address..."
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+              <select
+                value={userRoleFilter}
+                onChange={(e) => setUserRoleFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+              >
+                <option value="All">All Roles</option>
+                <option value="citizen">Citizens Only</option>
+                <option value="service_team">Service Team Only</option>
+                <option value="admin">Admins Only</option>
+              </select>
+              <button type="submit" className="px-4 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-bold">
+                Search
+              </button>
+            </form>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-100">
-                <tr>
-                  <th className="p-3.5">User</th>
-                  <th className="p-3.5">Contact</th>
-                  <th className="p-3.5">Address</th>
-                  <th className="p-3.5">Green Points</th>
-                  <th className="p-3.5">Role</th>
-                  <th className="p-3.5 text-right">Change Role</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50/60 transition">
-                    <td className="p-3.5">
-                      <p className="font-bold text-slate-900">{u.name}</p>
-                      <p className="text-[11px] text-slate-400">ID #{u.id}</p>
-                    </td>
-                    <td className="p-3.5">
-                      <p className="text-slate-800">{u.email}</p>
-                      <p className="text-[11px] text-slate-500">{u.phone}</p>
-                    </td>
-                    <td className="p-3.5 text-slate-600 max-w-xs truncate">{u.address}</td>
-                    <td className="p-3.5 font-bold text-emerald-700">🌱 {u.green_points} pts</td>
-                    <td className="p-3.5">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                        u.role === 'admin' ? 'bg-purple-100 text-purple-800' : u.role === 'service_team' ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-800'
-                      }`}>
-                        {u.role}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-right">
-                      <select
-                        value={u.role}
-                        onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                        className="px-2 py-1 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
-                      >
-                        <option value="citizen">Citizen</option>
-                        <option value="service_team">Service Team</option>
-                        <option value="admin">Admin</option>
-                      </select>
-                    </td>
+            {users.length === 0 ? (
+              <p className="text-xs text-slate-400 py-10 text-center">No registered users matching your filters.</p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-100">
+                  <tr>
+                    <th className="p-3.5">User</th>
+                    <th className="p-3.5">Contact</th>
+                    <th className="p-3.5">Registered</th>
+                    <th className="p-3.5">Activity / Points</th>
+                    <th className="p-3.5">Role</th>
+                    <th className="p-3.5 text-right">Manage Role</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {users.map((u) => (
+                    <tr key={u.id} className="hover:bg-slate-50/60 transition">
+                      <td className="p-3.5">
+                        <p className="font-bold text-slate-900">{u.name}</p>
+                        <p className="text-[11px] text-slate-400">User #{u.id} • Active</p>
+                      </td>
+                      <td className="p-3.5">
+                        <p className="text-slate-800">{u.email}</p>
+                        <p className="text-[11px] text-slate-500">{u.phone}</p>
+                      </td>
+                      <td className="p-3.5 text-slate-600 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar size={12} className="text-slate-400" />
+                          {new Date(u.created_at).toLocaleDateString()}
+                        </span>
+                      </td>
+                      <td className="p-3.5">
+                        {u.role === 'citizen' ? (
+                          <div>
+                            <span className="font-bold text-emerald-700">🌱 {u.green_points} pts</span>
+                            <span className="block text-[11px] text-slate-500">
+                              {u.complaints_count} issues • {u.pickups_count || 0} pickups
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-500 italic">Staff account</span>
+                        )}
+                      </td>
+                      <td className="p-3.5">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          u.role === 'admin' ? 'bg-purple-100 text-purple-800' : u.role === 'service_team' ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-800'
+                        }`}>
+                          {u.role}
+                        </span>
+                      </td>
+                      <td className="p-3.5 text-right">
+                        <select
+                          value={u.role}
+                          onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                          className="px-2 py-1 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
+                        >
+                          <option value="citizen">Citizen</option>
+                          <option value="service_team">Service Team</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
 
-      {/* Tab 5: Reuse Listings Moderation */}
+      {/* Tab: Service Team Management */}
+      {activeTab === 'team' && (
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Service Team Personnel & Field Workload</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Assign new service staff by updating any registered user's role in the Citizen Directory.
+              </p>
+            </div>
+            <span className="px-3 py-1 bg-teal-50 text-teal-700 rounded-xl text-xs font-bold">
+              {serviceMembers.length} Field Staff
+            </span>
+          </div>
+                    {/* Create Service Team Account */}
+          <form onSubmit={handleCreateStaff} className="p-5 rounded-2xl border border-slate-200 bg-slate-50 space-y-4">
+            <h4 className="font-bold text-sm text-slate-900">Create New Service Team Account</h4>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[
+                ['name', 'Full Name', 'text'],
+                ['email', 'Email Address', 'email'],
+                ['phone', 'Phone Number', 'tel'],
+                ['password', 'Temporary Password', 'password'],
+                ['address', 'Address', 'text']
+              ].map(([field, label, type]) => (
+                <div key={field}>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    {label}
+                  </label>
+                  <input
+                    type={type}
+                    required
+                    minLength={field === 'password' ? 8 : undefined}
+                    value={staffForm[field]}
+                    onChange={(e) =>
+                      setStaffForm({ ...staffForm, [field]: e.target.value })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              ))}
+            </div>
+
+            {staffMessage && (
+              <p className="text-sm font-medium text-slate-700">{staffMessage}</p>
+            )}
+
+            <button
+              type="submit"
+              disabled={staffSubmitting}
+              className="px-5 py-2.5 rounded-xl bg-teal-700 text-white text-sm font-bold disabled:opacity-50"
+            >
+              {staffSubmitting ? 'Creating Account...' : 'Create Staff Account'}
+            </button>
+          </form>
+
+          {serviceMembers.length === 0 ? (
+            <p className="text-xs text-slate-400 py-8 text-center">No Service Team members registered yet.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {serviceMembers.map((m) => (
+                <div key={m.id} className="p-5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900">{m.name}</h4>
+                      <span className="text-[11px] font-semibold text-teal-700">Field Staff ID #{m.id}</span>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-bold uppercase">
+                      Service Team
+                    </span>
+                  </div>
+                  <div className="space-y-1 text-xs text-slate-600">
+                    <div className="flex items-center gap-1.5"><Mail size={13} className="text-slate-400" /><span>{m.email}</span></div>
+                    <div className="flex items-center gap-1.5"><Phone size={13} className="text-slate-400" /><span>{m.phone}</span></div>
+                    <div className="flex items-center gap-1.5"><MapPin size={13} className="text-slate-400" /><span className="truncate">{m.address}</span></div>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200 grid grid-cols-3 gap-2 text-center text-[11px]">
+                    <div className="bg-white p-2 rounded-xl border border-slate-100">
+                      <span className="font-black text-amber-600 block text-sm">{m.active_complaints_count || 0}</span>
+                      <span className="text-slate-500">Active Issues</span>
+                    </div>
+                    <div className="bg-white p-2 rounded-xl border border-slate-100">
+                      <span className="font-black text-teal-600 block text-sm">{m.active_pickups_count || 0}</span>
+                      <span className="text-slate-500">Active Pickups</span>
+                    </div>
+                    <div className="bg-white p-2 rounded-xl border border-slate-100">
+                      <span className="font-black text-emerald-600 block text-sm">{m.completed_tasks_count || 0}</span>
+                      <span className="text-slate-500">Completed</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab: Reuse Listings Moderation */}
       {activeTab === 'listings' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-5 border-b border-slate-100 flex items-center justify-between">
@@ -579,49 +1017,53 @@ export const AdminDashboard = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-100">
-                <tr>
-                  <th className="p-3.5">Item Title</th>
-                  <th className="p-3.5">Type & Category</th>
-                  <th className="p-3.5">Condition</th>
-                  <th className="p-3.5">Owner</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5 text-right">Moderate</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {listings.map((l) => (
-                  <tr key={l.id} className="hover:bg-slate-50/60 transition">
-                    <td className="p-3.5 font-bold text-slate-900 max-w-xs truncate">{l.title}</td>
-                    <td className="p-3.5">
-                      <span className="font-semibold text-slate-800">{l.listing_type}</span>
-                      <span className="text-slate-400 text-[11px] block">{l.category}</span>
-                    </td>
-                    <td className="p-3.5 text-slate-600">{l.condition}</td>
-                    <td className="p-3.5 text-slate-700">{l.owner_name}</td>
-                    <td className="p-3.5"><StatusBadge status={l.availability_status} /></td>
-                    <td className="p-3.5 text-right">
-                      <button
-                        onClick={() => handleDeleteListing(l.id)}
-                        className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg font-bold"
-                      >
-                        Remove Listing
-                      </button>
-                    </td>
+            {listings.length === 0 ? (
+              <p className="text-xs text-slate-400 py-10 text-center">No citizen reuse listings submitted yet.</p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-100">
+                  <tr>
+                    <th className="p-3.5">Item Title</th>
+                    <th className="p-3.5">Type & Category</th>
+                    <th className="p-3.5">Condition</th>
+                    <th className="p-3.5">Owner</th>
+                    <th className="p-3.5">Status</th>
+                    <th className="p-3.5 text-right">Moderate</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {listings.map((l) => (
+                    <tr key={l.id} className="hover:bg-slate-50/60 transition">
+                      <td className="p-3.5 font-bold text-slate-900 max-w-xs truncate">{l.title}</td>
+                      <td className="p-3.5">
+                        <span className="font-semibold text-slate-800">{l.listing_type}</span>
+                        <span className="text-slate-400 text-[11px] block">{l.category}</span>
+                      </td>
+                      <td className="p-3.5 text-slate-600">{l.condition}</td>
+                      <td className="p-3.5 text-slate-700">{l.owner_name}</td>
+                      <td className="p-3.5"><StatusBadge status={l.availability_status} /></td>
+                      <td className="p-3.5 text-right">
+                        <button
+                          onClick={() => handleDeleteListing(l.id)}
+                          className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg font-bold"
+                        >
+                          Remove Listing
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
 
-      {/* Tab 6: Recycling Centres */}
+      {/* Tab: Recycling Centres */}
       {activeTab === 'centres' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">Manage Recycling Centres Directory</h3>
+            <h3 className="text-sm font-bold text-slate-900">Manage Verified Recycling Centres Directory</h3>
             <button
               onClick={() => {
                 setEditingCentreId(null);
@@ -631,8 +1073,10 @@ export const AdminDashboard = () => {
                   accepted_materials: '',
                   contact_phone: '',
                   contact_email: '',
-                  opening_hours: 'Mon-Sat: 8:00 AM - 6:00 PM',
-                  description: ''
+                  opening_hours: '',
+                  description: '',
+                  source_reference: '',
+                  verification_status: 'Requires Confirmation'
                 });
                 setCentreModalOpen(true);
               }}
@@ -647,7 +1091,14 @@ export const AdminDashboard = () => {
             {centres.map((c) => (
               <div key={c.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <h4 className="text-xs font-bold text-slate-900">{c.name}</h4>
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900">{c.name}</h4>
+                    {c.verification_status && (
+                      <span className="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded mt-1">
+                        {c.verification_status}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => {
@@ -659,7 +1110,9 @@ export const AdminDashboard = () => {
                           contact_phone: c.contact_phone || '',
                           contact_email: c.contact_email || '',
                           opening_hours: c.opening_hours || '',
-                          description: c.description || ''
+                          description: c.description || '',
+                          source_reference: c.source_reference || '',
+                          verification_status: c.verification_status || 'Requires Confirmation'
                         });
                         setCentreModalOpen(true);
                       }}
@@ -679,13 +1132,16 @@ export const AdminDashboard = () => {
                 <div className="pt-1 text-[11px] text-emerald-700 font-semibold">
                   Materials: {c.accepted_materials}
                 </div>
+                {c.source_reference && (
+                  <p className="text-[10px] text-slate-400">Source: {c.source_reference}</p>
+                )}
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Tab 7: Education Management */}
+      {/* Tab: Education Management */}
       {activeTab === 'education' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -699,7 +1155,9 @@ export const AdminDashboard = () => {
                   description: '',
                   examples: '',
                   disposal_action: '',
-                  icon: 'Package'
+                  tips: '',
+                  icon: 'Package',
+                  image_url: ''
                 });
                 setTopicModalOpen(true);
               }}
@@ -730,7 +1188,9 @@ export const AdminDashboard = () => {
                           description: t.description,
                           examples: t.examples,
                           disposal_action: t.disposal_action,
-                          icon: t.icon || 'Package'
+                          tips: t.tips || '',
+                          icon: t.icon || 'Package',
+                          image_url: t.image_url || ''
                         });
                         setTopicModalOpen(true);
                       }}
@@ -835,7 +1295,7 @@ export const AdminDashboard = () => {
               rows={2}
               value={overrideReason}
               onChange={(e) => setOverrideReason(e.target.value)}
-              placeholder="e.g. VIP corridor visit scheduled; urgent public safety override."
+              placeholder="e.g. Urgent public safety override."
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
             />
           </div>
@@ -941,7 +1401,7 @@ export const AdminDashboard = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Address *</label>
+            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Verified Address *</label>
             <input
               type="text"
               required
@@ -963,7 +1423,7 @@ export const AdminDashboard = () => {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Contact Phone</label>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Contact Phone (Leave blank if unverified)</label>
               <input
                 type="text"
                 value={centreForm.contact_phone}
@@ -972,13 +1432,38 @@ export const AdminDashboard = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Opening Hours</label>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Operating Hours</label>
               <input
                 type="text"
                 value={centreForm.opening_hours}
                 onChange={(e) => setCentreForm({ ...centreForm, opening_hours: e.target.value })}
+                placeholder="Confirmation required"
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
               />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Source / Reference</label>
+              <input
+                type="text"
+                value={centreForm.source_reference}
+                onChange={(e) => setCentreForm({ ...centreForm, source_reference: e.target.value })}
+                placeholder="e.g. UKPCB Portal"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Verification Status</label>
+              <select
+                value={centreForm.verification_status}
+                onChange={(e) => setCentreForm({ ...centreForm, verification_status: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+              >
+                <option value="Verified Public Office">Verified Public Office</option>
+                <option value="Address Verified (Hours/Contact Confirmation Required)">Address Verified (Confirmation Needed)</option>
+                <option value="Requires Confirmation">Requires Confirmation</option>
+              </select>
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-3">
@@ -1025,8 +1510,14 @@ export const AdminDashboard = () => {
             >
               <option value="Wet Waste">Wet Waste</option>
               <option value="Dry Waste">Dry Waste</option>
+              <option value="Plastic Waste">Plastic Waste</option>
+              <option value="Paper & Cardboard">Paper & Cardboard</option>
+              <option value="Glass & Metal">Glass & Metal</option>
               <option value="E-Waste">E-Waste</option>
               <option value="Hazardous Waste">Hazardous Waste</option>
+              <option value="Composting">Composting</option>
+              <option value="Recycling">Recycling</option>
+              <option value="Waste Reduction & Reuse">Waste Reduction & Reuse</option>
             </select>
           </div>
           <div>
@@ -1057,6 +1548,16 @@ export const AdminDashboard = () => {
               rows={2}
               value={topicForm.disposal_action}
               onChange={(e) => setTopicForm({ ...topicForm, disposal_action: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Practical Environmental Tip</label>
+            <input
+              type="text"
+              value={topicForm.tips}
+              onChange={(e) => setTopicForm({ ...topicForm, tips: e.target.value })}
+              placeholder="Practical eco tip for households"
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
             />
           </div>

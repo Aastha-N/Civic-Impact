@@ -1,13 +1,19 @@
-const { query } = require('../config/db');
+const { query, getDbType } = require('../config/db');
 
 /**
  * Get Recycling Centres (with Material & Location Search)
  */
 async function getRecyclingCentres(req, res) {
   try {
-    const { material, search } = req.query;
+    const { material, search, includeSample } = req.query;
+    const isPostgres = getDbType() === 'PostgreSQL';
 
     let sql = `SELECT * FROM recycling_centres WHERE 1=1`;
+    if (includeSample !== 'true') {
+      sql += isPostgres
+        ? ` AND (is_sample IS NULL OR is_sample = FALSE)`
+        : ` AND COALESCE(is_sample, 0) = 0`;
+    }
     const params = [];
 
     if (material && material !== 'All') {
@@ -17,7 +23,7 @@ async function getRecyclingCentres(req, res) {
 
     if (search && search.trim()) {
       params.push(`%${search.trim().toLowerCase()}%`);
-      sql += ` AND (LOWER(name) LIKE $${params.length} OR LOWER(address) LIKE $${params.length} OR LOWER(accepted_materials) LIKE $${params.length} OR LOWER(description) LIKE $${params.length})`;
+      sql += ` AND (LOWER(name) LIKE $${params.length} OR LOWER(address) LIKE $${params.length} OR LOWER(accepted_materials) LIKE $${params.length} OR LOWER(COALESCE(description, '')) LIKE $${params.length})`;
     }
 
     sql += ` ORDER BY name ASC`;
@@ -62,18 +68,25 @@ async function getRecyclingCentreById(req, res) {
  */
 async function createRecyclingCentre(req, res) {
   try {
-    const { name, address, location_lat, location_lng, accepted_materials, contact_phone, contact_email, opening_hours, description } = req.body;
+    const {
+      name, address, location_lat, location_lng, accepted_materials,
+      contact_phone, contact_email, opening_hours, description,
+      source_reference, verification_status
+    } = req.body;
 
     if (!name || !address || !accepted_materials) {
       return res.status(400).json({ success: false, message: 'Name, address, and accepted materials are required.' });
     }
 
+    const isSampleVal = getDbType() === 'PostgreSQL' ? false : 0;
+
     const insertSql = `
       INSERT INTO recycling_centres (
         name, address, location_lat, location_lng, accepted_materials,
-        contact_phone, contact_email, opening_hours, description, is_sample, created_at
+        contact_phone, contact_email, opening_hours, description,
+        source_reference, verification_status, is_sample, created_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, CURRENT_TIMESTAMP)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CURRENT_TIMESTAMP)
       RETURNING *;
     `;
 
@@ -85,8 +98,11 @@ async function createRecyclingCentre(req, res) {
       accepted_materials.trim(),
       contact_phone ? contact_phone.trim() : null,
       contact_email ? contact_email.trim() : null,
-      opening_hours ? opening_hours.trim() : 'Mon-Sat: 9:00 AM - 6:00 PM',
-      description ? description.trim() : null
+      opening_hours ? opening_hours.trim() : null,
+      description ? description.trim() : null,
+      source_reference ? source_reference.trim() : 'Municipal Admin Entry',
+      verification_status ? verification_status.trim() : 'Requires Confirmation',
+      isSampleVal
     ]);
 
     res.status(201).json({
@@ -106,7 +122,11 @@ async function createRecyclingCentre(req, res) {
 async function updateRecyclingCentre(req, res) {
   try {
     const { id } = req.params;
-    const { name, address, location_lat, location_lng, accepted_materials, contact_phone, contact_email, opening_hours, description } = req.body;
+    const {
+      name, address, location_lat, location_lng, accepted_materials,
+      contact_phone, contact_email, opening_hours, description,
+      source_reference, verification_status
+    } = req.body;
 
     const updateSql = `
       UPDATE recycling_centres
@@ -118,8 +138,10 @@ async function updateRecyclingCentre(req, res) {
           contact_phone = COALESCE($6, contact_phone),
           contact_email = COALESCE($7, contact_email),
           opening_hours = COALESCE($8, opening_hours),
-          description = COALESCE($9, description)
-      WHERE id = $10
+          description = COALESCE($9, description),
+          source_reference = COALESCE($10, source_reference),
+          verification_status = COALESCE($11, verification_status)
+      WHERE id = $12
       RETURNING *;
     `;
 
@@ -129,10 +151,12 @@ async function updateRecyclingCentre(req, res) {
       location_lat ? parseFloat(location_lat) : null,
       location_lng ? parseFloat(location_lng) : null,
       accepted_materials ? accepted_materials.trim() : null,
-      contact_phone ? contact_phone.trim() : null,
-      contact_email ? contact_email.trim() : null,
-      opening_hours ? opening_hours.trim() : null,
+      contact_phone !== undefined ? (contact_phone ? contact_phone.trim() : null) : null,
+      contact_email !== undefined ? (contact_email ? contact_email.trim() : null) : null,
+      opening_hours !== undefined ? (opening_hours ? opening_hours.trim() : null) : null,
       description ? description.trim() : null,
+      source_reference ? source_reference.trim() : null,
+      verification_status ? verification_status.trim() : null,
       id
     ]);
 

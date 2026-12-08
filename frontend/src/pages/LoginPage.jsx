@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Eye, EyeOff, Lock, Mail, ArrowRight, ShieldCheck, Zap } from 'lucide-react';
+import { GoogleAuthButton } from '../components/common/GoogleAuthButton';
 
 export const LoginPage = () => {
-  const { login, isAdmin, isServiceTeam } = useAuth();
+  const { login, googleLogin } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -35,6 +36,21 @@ export const LoginPage = () => {
     }
   };
 
+  const handleGoogleSuccess = async (credential) => {
+    try {
+      setLoading(true);
+      setError('');
+      const res = await googleLogin(credential);
+      if (res.user.role === 'admin') navigate('/admin');
+      else if (res.user.role === 'service_team') navigate('/service');
+      else navigate('/dashboard');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Google sign-in failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const fillCredentials = (demoEmail) => {
     setEmail(demoEmail);
     setPassword('Password123!');
@@ -57,35 +73,20 @@ export const LoginPage = () => {
           </div>
         )}
 
-        {/* Demo Credentials Quick-Fill Buttons */}
-        <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-center space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-center gap-1">
-            <Zap size={13} className="text-amber-500" />
-            <span>Quick-Fill Demo Accounts</span>
-          </p>
-          <div className="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
-            <button
-              type="button"
-              onClick={() => fillCredentials('citizen1@civicimpact.org')}
-              className="py-1.5 px-2 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-lg transition"
-            >
-              Citizen
-            </button>
-            <button
-              type="button"
-              onClick={() => fillCredentials('service1@civicimpact.org')}
-              className="py-1.5 px-2 bg-white hover:bg-teal-50 hover:text-teal-700 border border-slate-200 rounded-lg transition"
-            >
-              Service Team
-            </button>
-            <button
-              type="button"
-              onClick={() => fillCredentials('admin@civicimpact.org')}
-              className="py-1.5 px-2 bg-white hover:bg-purple-50 hover:text-purple-700 border border-slate-200 rounded-lg transition"
-            >
-              Admin
-            </button>
-          </div>
+        {/* Google Authentication */}
+        <GoogleAuthButton
+          onSuccess={handleGoogleSuccess}
+          onError={(msg) => setError(msg)}
+          disabled={loading}
+          text="signin_with"
+        />
+
+        <div className="relative flex items-center justify-center">
+          <div className="border-t border-slate-200 w-full"></div>
+          <span className="bg-white px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
+            or continue with credentials
+          </span>
+          <div className="border-t border-slate-200 w-full"></div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

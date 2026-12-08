@@ -7,8 +7,8 @@ const { authorizeRoles } = require('../middleware/roleMiddleware');
 // Public educational browsing
 router.get('/', educationController.getEducationContent);
 
-// Claim Green Points for completing quiz / educational guide
-router.post('/quiz', requireAuth, educationController.completeQuiz);
+// Claim Green Points for completing quiz / educational guide (Citizens only)
+router.post('/quiz', requireAuth, authorizeRoles('citizen'), educationController.completeQuiz);
 
 // Admin content management
 router.post('/', requireAuth, authorizeRoles('admin'), educationController.createTopic);

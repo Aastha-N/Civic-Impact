@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#F0FDF4"/>
+  <circle cx="150" cy="105" r="70" fill="#DCFCE7"/>
+  <circle cx="655" cy="340" r="85" fill="#DCFCE7"/>
+  <!-- Terraced Terracotta Compost Khamba -->
+  <rect x="275" y="275" width="250" height="90" rx="14" fill="#C2410C"/>
+  <rect x="285" y="195" width="230" height="82" rx="14" fill="#EA580C"/>
+  <rect x="295" y="122" width="210" height="74" rx="14" fill="#F97316"/>
+  <rect x="280" y="102" width="240" height="24" rx="12" fill="#9A3412"/>
+  <!-- Air holes for aerobic composting -->
+  <circle cx="330" cy="236" r="7" fill="#431407"/>
+  <circle cx="400" cy="236" r="7" fill="#431407"/>
+  <circle cx="470" cy="236" r="7" fill="#431407"/>
+  <circle cx="330" cy="320" r="7" fill="#431407"/>
+  <circle cx="400" cy="320" r="7" fill="#431407"/>
+  <circle cx="470" cy="320" r="7" fill="#431407"/>
+  <!-- Compost Soil Mound & Sprout on right -->
+  <path d="M545 365 C558 295 655 295 675 365 Z" fill="#78350F"/>
+  <path d="M610 302 V250" stroke="#15803D" stroke-width="6" stroke-linecap="round"/>
+  <path d="M610 264 C585 245 585 215 610 232 C635 215 635 245 610 264 Z" fill="#22C55E"/>
+  <!-- Dried leaves on left -->
+  <path d="M135 340 C160 315 198 325 186 355 C172 375 135 365 135 340 Z" fill="#D97706"/>
+  <path d="M180 310 C205 290 235 305 225 335 C210 355 180 335 180 310 Z" fill="#65A30D"/>
+  <!-- Ground shadow -->
+  <ellipse cx="400" cy="382" rx="270" ry="15" fill="#BBF7D0"/>
+</svg>

@@ -19,13 +19,11 @@ import {
 import { pointsAPI } from '../services/api';
 
 export const LandingPage = () => {
-  const { isAuthenticated, login } = useAuth();
-  const navigate = useNavigate();
+  const { isAuthenticated, isAdmin, isServiceTeam } = useAuth();
   const [topUsers, setTopUsers] = useState([]);
-  const [quickLoginLoading, setQuickLoginLoading] = useState(false);
 
   useEffect(() => {
-    // Load top 3 from leaderboard
+    // Load top 3 real citizens from leaderboard
     pointsAPI.getLeaderboard({ timeframe: 'overall' })
       .then((res) => {
         if (res.data.success) {
@@ -35,17 +33,7 @@ export const LandingPage = () => {
       .catch((err) => console.log('Leaderboard preview load error:', err));
   }, []);
 
-  const handleQuickLogin = async (email, roleRedirect) => {
-    try {
-      setQuickLoginLoading(true);
-      await login(email, 'Password123!');
-      navigate(roleRedirect);
-    } catch (err) {
-      console.error('Quick login failed:', err);
-    } finally {
-      setQuickLoginLoading(false);
-    }
-  };
+  const dashboardRoute = isAdmin ? '/admin' : isServiceTeam ? '/service' : '/dashboard';
 
   const features = [
     {
@@ -121,13 +109,33 @@ export const LandingPage = () => {
 
           {/* Primary Action Buttons */}
           <div className="pt-4 flex flex-wrap justify-center gap-4">
-            <Link
-              to="/complaints/new"
-              className="px-6 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm rounded-xl shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition transform hover:-translate-y-0.5"
-            >
-              <ShieldAlert size={18} />
-              <span>Report a Civic Problem</span>
-            </Link>
+            {isAuthenticated ? (
+              <Link
+                to={dashboardRoute}
+                className="px-6 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm rounded-xl shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition transform hover:-translate-y-0.5"
+              >
+                <ShieldAlert size={18} />
+                <span>Go to Your Portal</span>
+                <ArrowRight size={16} />
+              </Link>
+            ) : (
+              <>
+                <Link
+                  to="/register"
+                  className="px-6 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm rounded-xl shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition transform hover:-translate-y-0.5"
+                >
+                  <Users size={18} />
+                  <span>Join as a Citizen</span>
+                </Link>
+                <Link
+                  to="/login"
+                  className="px-6 py-3.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-sm rounded-xl flex items-center gap-2 transition"
+                >
+                  <span>Sign In</span>
+                  <ArrowRight size={16} />
+                </Link>
+              </>
+            )}
 
             <Link
               to="/assistant"
@@ -136,42 +144,6 @@ export const LandingPage = () => {
               <Sparkles size={18} className="text-teal-400" />
               <span>Ask "What Should I Do?"</span>
             </Link>
-          </div>
-
-          {/* Quick Demo Roles Bar (Evaluation Friendly) */}
-          <div className="pt-8 max-w-3xl mx-auto">
-            <div className="p-4 bg-slate-800/80 backdrop-blur-md rounded-2xl border border-slate-700/80 shadow-2xl">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center justify-center gap-1.5">
-                <Zap size={14} className="text-amber-400" />
-                <span>Fast Project Evaluation — 1-Click Demo Login</span>
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <button
-                  onClick={() => handleQuickLogin('citizen1@civicimpact.org', '/dashboard')}
-                  disabled={quickLoginLoading}
-                  className="px-3 py-2 bg-slate-700/70 hover:bg-emerald-600/30 hover:border-emerald-500/50 border border-slate-600 rounded-xl text-xs font-bold text-slate-200 transition text-center"
-                >
-                  👤 Login as Citizen
-                  <span className="block text-[10px] text-slate-400 font-normal">Amina (310 Pts)</span>
-                </button>
-                <button
-                  onClick={() => handleQuickLogin('service1@civicimpact.org', '/service')}
-                  disabled={quickLoginLoading}
-                  className="px-3 py-2 bg-slate-700/70 hover:bg-teal-600/30 hover:border-teal-500/50 border border-slate-600 rounded-xl text-xs font-bold text-slate-200 transition text-center"
-                >
-                  🛠️ Login as Service Team
-                  <span className="block text-[10px] text-slate-400 font-normal">Alex (Sanitation)</span>
-                </button>
-                <button
-                  onClick={() => handleQuickLogin('admin@civicimpact.org', '/admin')}
-                  disabled={quickLoginLoading}
-                  className="px-3 py-2 bg-slate-700/70 hover:bg-purple-600/30 hover:border-purple-500/50 border border-slate-600 rounded-xl text-xs font-bold text-slate-200 transition text-center"
-                >
-                  👑 Login as Municipal Admin
-                  <span className="block text-[10px] text-slate-400 font-normal">Full Control Portal</span>
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       </section>
@@ -257,22 +229,22 @@ export const LandingPage = () => {
               </div>
             </div>
 
-            {/* Visual Example Card */}
+            {/* Visual Rule Engine Illustration Card */}
             <div className="bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/15 space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-300">#CMP-2026-1002</span>
-                <span className="px-2.5 py-1 rounded-md text-xs font-extrabold bg-rose-500 text-white animate-pulse">
+                <span className="text-xs font-bold text-slate-300">Sample Rule Logic Output</span>
+                <span className="px-2.5 py-1 rounded-md text-xs font-extrabold bg-rose-500 text-white">
                   ⚡ Critical Priority
                 </span>
               </div>
               <div>
-                <h4 className="text-sm font-bold text-white">Deep pothole causing accidents near Metro exit</h4>
-                <p className="text-xs text-slate-300 mt-1">Category: Pothole/Road • Address: Central Avenue</p>
+                <h4 className="text-sm font-bold text-white">Safety-Critical Infrastructure & School Zones</h4>
+                <p className="text-xs text-slate-300 mt-1">Category Scoring + Keyword Risk Weighting</p>
               </div>
               <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-700 text-xs">
                 <span className="text-emerald-400 font-bold block mb-1">Transparent Reasoning:</span>
                 <p className="text-slate-300 leading-snug">
-                  "Road infrastructure impacts traffic and vehicle safety; Critical safety alert triggered by keyword: 'accident', 'deep pothole' (Calculated Score: 55)"
+                  "Road infrastructure or live wire hazard; Critical alert triggered by safety keywords and vulnerable proximity."
                 </p>
               </div>
             </div>
@@ -301,31 +273,37 @@ export const LandingPage = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {topUsers.map((u, i) => (
-              <div
-                key={u.id}
-                className="p-5 rounded-2xl border border-slate-100 bg-slate-50/70 hover:bg-emerald-50/40 transition flex items-center gap-4"
-              >
+          {topUsers.length === 0 ? (
+            <p className="text-xs text-slate-400 py-6 text-center">
+              No citizen leaderboard entries yet. Register an account and take civic actions to lead the board!
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {topUsers.map((u, i) => (
                 <div
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center font-extrabold text-lg shadow-sm ${
-                    i === 0
-                      ? 'bg-amber-400 text-amber-950'
-                      : i === 1
-                      ? 'bg-slate-300 text-slate-800'
-                      : 'bg-amber-700 text-amber-100'
-                  }`}
+                  key={u.id}
+                  className="p-5 rounded-2xl border border-slate-100 bg-slate-50/70 hover:bg-emerald-50/40 transition flex items-center gap-4"
                 >
-                  #{u.rank}
+                  <div
+                    className={`w-12 h-12 rounded-2xl flex items-center justify-center font-extrabold text-lg shadow-sm ${
+                      i === 0
+                        ? 'bg-amber-400 text-amber-950'
+                        : i === 1
+                        ? 'bg-slate-300 text-slate-800'
+                        : 'bg-amber-700 text-amber-100'
+                    }`}
+                  >
+                    #{u.rank}
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900">{u.name}</h4>
+                    <p className="text-xs text-emerald-700 font-extrabold mt-0.5">🌱 {u.green_points} Green Points</p>
+                    <p className="text-[11px] text-slate-400">{u.activity_count} verified civic actions</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900">{u.name}</h4>
-                  <p className="text-xs text-emerald-700 font-extrabold mt-0.5">🌱 {u.green_points} Green Points</p>
-                  <p className="text-[11px] text-slate-400">{u.activity_count} verified civic actions</p>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>

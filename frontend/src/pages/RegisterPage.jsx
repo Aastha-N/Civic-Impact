@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { User, Mail, Phone, Lock, MapPin, ArrowRight, Sparkles, CheckCircle2 } from 'lucide-react';
+import { GoogleAuthButton } from '../components/common/GoogleAuthButton';
 
 export const RegisterPage = () => {
-  const { register } = useAuth();
+  const { register, googleLogin } = useAuth();
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -52,6 +53,21 @@ export const RegisterPage = () => {
     }
   };
 
+  const handleGoogleSuccess = async (credential) => {
+    try {
+      setLoading(true);
+      setError('');
+      const res = await googleLogin(credential);
+      if (res.user.role === 'admin') navigate('/admin');
+      else if (res.user.role === 'service_team') navigate('/service');
+      else navigate('/dashboard');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Google registration failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-[85vh] flex items-center justify-center px-4 py-12">
       <div className="max-w-lg w-full bg-white rounded-3xl p-8 border border-slate-200 shadow-xl space-y-6">
@@ -69,6 +85,22 @@ export const RegisterPage = () => {
             {error}
           </div>
         )}
+
+        {/* Google Quick Sign-Up */}
+        <GoogleAuthButton
+          onSuccess={handleGoogleSuccess}
+          onError={(msg) => setError(msg)}
+          disabled={loading}
+          text="signup_with"
+        />
+
+        <div className="relative flex items-center justify-center">
+          <div className="border-t border-slate-200 w-full"></div>
+          <span className="bg-white px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
+            or register with email
+          </span>
+          <div className="border-t border-slate-200 w-full"></div>
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

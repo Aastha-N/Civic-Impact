@@ -12,5 +12,6 @@ router.get('/stats', adminController.getDashboardStats);
 router.get('/users', adminController.getUsers);
 router.patch('/users/:id/role', adminController.updateUserRole);
 router.get('/service-team', adminController.getServiceTeamMembers);
+router.post('/service-team', adminController.createServiceTeamMember);
 
 module.exports = router;

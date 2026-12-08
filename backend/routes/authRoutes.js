@@ -5,6 +5,7 @@ const { requireAuth } = require('../middleware/authMiddleware');
 
 router.post('/register', authController.register);
 router.post('/login', authController.login);
+router.post('/google', authController.googleLogin);
 router.get('/profile', requireAuth, authController.getProfile);
 router.put('/profile', requireAuth, authController.updateProfile);
 router.post('/change-password', requireAuth, authController.changePassword);

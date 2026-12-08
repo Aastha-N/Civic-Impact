@@ -39,6 +39,7 @@ api.interceptors.response.use(
 export const authAPI = {
   login: (credentials) => api.post('/auth/login', credentials),
   register: (userData) => api.post('/auth/register', userData),
+  googleLogin: (data) => api.post('/auth/google', data),
   getProfile: () => api.get('/auth/profile'),
   updateProfile: (data) => api.put('/auth/profile', data),
   changePassword: (data) => api.post('/auth/change-password', data),
@@ -122,6 +123,7 @@ export const adminAPI = {
   getUsers: (params) => api.get('/admin/users', { params }),
   updateUserRole: (id, data) => api.patch(`/admin/users/${id}/role`, data),
   getServiceTeam: () => api.get('/admin/service-team'),
+  createServiceTeam: (data) => api.post('/admin/service-team', data),
 };
 
 export default api;

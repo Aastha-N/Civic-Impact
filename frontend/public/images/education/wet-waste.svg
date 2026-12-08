@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#ECFDF5"/>
+  <circle cx="140" cy="95" r="70" fill="#D1FAE5"/>
+  <circle cx="660" cy="360" r="85" fill="#D1FAE5"/>
+  <!-- Green Household Organic Bin -->
+  <rect x="295" y="135" width="210" height="235" rx="22" fill="#059669"/>
+  <rect x="280" y="112" width="240" height="32" rx="14" fill="#047857"/>
+  <rect x="360" y="96" width="80" height="18" rx="9" fill="#065F46"/>
+  <rect x="330" y="185" width="140" height="145" rx="14" fill="#10B981" opacity="0.45"/>
+  <!-- Leaf emblem inside bin -->
+  <path d="M400 220 C425 220 440 245 430 272 C422 292 396 298 380 284 C368 273 374 235 400 220 Z" fill="#ECFDF5"/>
+  <path d="M385 282 C398 265 408 250 420 236" stroke="#059669" stroke-width="5" stroke-linecap="round"/>
+  <!-- Banana peel -->
+  <path d="M125 290 C145 255 180 245 205 275 C185 280 165 290 155 315 C140 315 128 304 125 290 Z" fill="#FBBF24"/>
+  <path d="M148 252 C170 230 212 248 218 282" stroke="#D97706" stroke-width="6" stroke-linecap="round"/>
+  <!-- Apple core -->
+  <path d="M168 180 C184 176 202 182 204 198 C192 204 192 224 204 230 C202 246 184 250 168 244 C178 232 178 196 168 180 Z" fill="#FDE68A"/>
+  <ellipse cx="186" cy="180" rx="22" ry="7" fill="#EF4444"/>
+  <ellipse cx="186" cy="245" rx="22" ry="7" fill="#EF4444"/>
+  <rect x="184" y="164" width="4" height="14" rx="2" fill="#78350F"/>
+  <!-- Orange rinds & tea leaves / eggshell -->
+  <path d="M575 295 A40 40 0 0 0 655 295 Z" fill="#F97316"/>
+  <path d="M585 295 A30 30 0 0 0 645 295 Z" fill="#FED7AA"/>
+  <ellipse cx="622" cy="202" rx="34" ry="26" fill="#FEF3C7" stroke="#F59E0B" stroke-width="4"/>
+  <path d="M604 190 L618 205 L635 190 L648 205" stroke="#ECFDF5" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Garden leaves -->
+  <path d="M210 345 C235 322 268 334 260 362 C252 385 215 385 210 345 Z" fill="#34D399"/>
+  <path d="M540 352 C568 332 595 352 585 376 C572 396 538 380 540 352 Z" fill="#10B981"/>
+  <!-- Ground shadow -->
+  <ellipse cx="400" cy="382" rx="240" ry="16" fill="#A7F3D0"/>
+</svg>

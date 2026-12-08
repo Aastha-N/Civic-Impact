@@ -36,9 +36,9 @@ async function createComplaint(req, res) {
       INSERT INTO complaints (
         complaint_id, user_id, title, description, category,
         photo_url, location_lat, location_lng, address,
-        priority, priority_reason, status, created_at, updated_at
+        priority, priority_reason, status, is_demo, created_at, updated_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'Submitted', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'Submitted', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       RETURNING *;
     `;
 
@@ -99,12 +99,12 @@ async function createComplaint(req, res) {
  */
 async function getComplaints(req, res) {
   try {
-    const { search, category, status, priority, myOnly } = req.query;
+    const { search, category, status, priority, myOnly, includeDemo } = req.query;
     const user = req.user;
 
     let sql = `
       SELECT c.*, u.name as citizen_name, u.phone as citizen_phone, u.email as citizen_email,
-             s.name as assigned_to_name
+             s.name as assigned_to_name, s.phone as assigned_to_phone
       FROM complaints c
       LEFT JOIN users u ON c.user_id = u.id
       LEFT JOIN users s ON c.assigned_to_user_id = s.id
@@ -112,15 +112,19 @@ async function getComplaints(req, res) {
     `;
     const params = [];
 
+    if (!(includeDemo === 'true' && user?.role === 'admin')) {
+      sql += ` AND COALESCE(c.is_demo, 0) = 0`;
+    }
+
     // If citizen requested 'myOnly' or if citizen only wants to see their complaints
     if (myOnly === 'true' || (user && user.role === 'citizen' && myOnly !== 'false')) {
-      params.push(user.id);
+      params.push(parseInt(user.id, 10));
       sql += ` AND c.user_id = $${params.length}`;
     }
 
     // If service team member viewing their assignments
     if (user && user.role === 'service_team') {
-      params.push(user.id);
+      params.push(parseInt(user.id, 10));
       sql += ` AND c.assigned_to_user_id = $${params.length}`;
     }
 
@@ -141,17 +145,26 @@ async function getComplaints(req, res) {
 
     if (search && search.trim()) {
       params.push(`%${search.trim().toLowerCase()}%`);
-      sql += ` AND (LOWER(c.title) LIKE $${params.length} OR LOWER(c.description) LIKE $${params.length} OR LOWER(c.complaint_id) LIKE $${params.length} OR LOWER(c.address) LIKE $${params.length})`;
+      sql += ` AND (LOWER(c.title) LIKE $${params.length} OR LOWER(c.description) LIKE $${params.length} OR LOWER(c.complaint_id) LIKE $${params.length} OR LOWER(c.address) LIKE $${params.length} OR LOWER(COALESCE(u.name, '')) LIKE $${params.length})`;
     }
 
     sql += ` ORDER BY c.created_at DESC`;
 
     const result = await query(sql, params);
 
+    // Mask contact details of other citizens when viewed by a citizen
+    const complaints = result.rows.map((row) => {
+      if (user && user.role === 'citizen' && parseInt(row.user_id, 10) !== parseInt(user.id, 10)) {
+        const { citizen_phone, citizen_email, ...safeRow } = row;
+        return safeRow;
+      }
+      return row;
+    });
+
     res.json({
       success: true,
-      count: result.rows.length,
-      complaints: result.rows
+      count: complaints.length,
+      complaints
     });
   } catch (error) {
     console.error('Get complaints error:', error);
@@ -165,6 +178,8 @@ async function getComplaints(req, res) {
 async function getComplaintById(req, res) {
   try {
     const { id } = req.params;
+    const user = req.user;
+    const isNumericId = /^\d+$/.test(String(id));
 
     const compSql = `
       SELECT c.*, u.name as citizen_name, u.phone as citizen_phone, u.email as citizen_email,
@@ -172,15 +187,26 @@ async function getComplaintById(req, res) {
       FROM complaints c
       LEFT JOIN users u ON c.user_id = u.id
       LEFT JOIN users s ON c.assigned_to_user_id = s.id
-      WHERE c.id = $1 OR c.complaint_id = $1
+      WHERE ${isNumericId ? 'c.id = $1' : 'c.complaint_id = $1'}
     `;
-    const compRes = await query(compSql, [id]);
+    const compRes = await query(compSql, [isNumericId ? parseInt(id, 10) : String(id)]);
 
     if (compRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Complaint not found.' });
     }
 
     const complaint = compRes.rows[0];
+
+    // Service team members can only view complaints assigned to them
+    if (user && user.role === 'service_team' && parseInt(complaint.assigned_to_user_id, 10) !== parseInt(user.id, 10)) {
+      return res.status(403).json({ success: false, message: 'Access denied. This complaint is not assigned to your account.' });
+    }
+
+    // Mask other citizens' contact details
+    if (user && user.role === 'citizen' && parseInt(complaint.user_id, 10) !== parseInt(user.id, 10)) {
+      delete complaint.citizen_phone;
+      delete complaint.citizen_email;
+    }
 
     // Fetch timeline updates
     const updatesSql = `
@@ -225,7 +251,7 @@ async function updateComplaintStatus(req, res) {
     const current = existing.rows[0];
 
     // Service team can only update complaints assigned to them
-    if (user.role === 'service_team' && current.assigned_to_user_id !== user.id) {
+    if (user.role === 'service_team' && parseInt(current.assigned_to_user_id, 10) !== parseInt(user.id, 10)) {
       return res.status(403).json({ success: false, message: 'You are not assigned to this complaint.' });
     }
 
@@ -241,7 +267,8 @@ async function updateComplaintStatus(req, res) {
       WHERE id = $4
       RETURNING *;
     `;
-    const updatedRes = await query(updateSql, [status, resolution_notes || null, resolutionPhotoUrl, id]);
+    const cleanResNotes = resolution_notes && resolution_notes.trim() ? resolution_notes.trim() : null;
+    const updatedRes = await query(updateSql, [status, cleanResNotes, resolutionPhotoUrl, id]);
     const updatedComplaint = updatedRes.rows[0];
 
     // Insert update history
@@ -251,15 +278,21 @@ async function updateComplaintStatus(req, res) {
       [id, user.id, current.status, status, note || `Status changed from ${current.status} to ${status}`]
     );
 
-    // If status became Resolved, award points to citizen (+25)
+    // If status became Resolved, award points to citizen (+25) safely without duplicates
     if (status === 'Resolved' && current.status !== 'Resolved') {
-      await awardGreenPoints({
-        userId: current.user_id,
-        points: 25,
-        activityType: 'Complaint Resolution',
-        description: `Your issue #${current.complaint_id} was successfully resolved!`,
-        referenceId: current.complaint_id
-      });
+      const alreadyAwarded = await query(
+        "SELECT id FROM green_point_transactions WHERE user_id = $1 AND activity_type = 'Complaint Resolution' AND reference_id = $2",
+        [current.user_id, current.complaint_id]
+      );
+      if (alreadyAwarded.rows.length === 0) {
+        await awardGreenPoints({
+          userId: current.user_id,
+          points: 25,
+          activityType: 'Complaint Resolution',
+          description: `Your issue #${current.complaint_id} was successfully resolved!`,
+          referenceId: current.complaint_id
+        });
+      }
     }
 
     // Notify citizen
@@ -294,8 +327,10 @@ async function assignComplaint(req, res) {
       return res.status(400).json({ success: false, message: 'Service team user ID is required.' });
     }
 
+    const targetUserId = parseInt(serviceTeamUserId, 10);
+
     // Verify service team member
-    const serviceUser = await query("SELECT id, name, role FROM users WHERE id = $1 AND role = 'service_team'", [serviceTeamUserId]);
+    const serviceUser = await query("SELECT id, name, role FROM users WHERE id = $1 AND role = 'service_team'", [targetUserId]);
     if (serviceUser.rows.length === 0) {
       return res.status(400).json({ success: false, message: 'Selected user is not a valid Service Team personnel.' });
     }
@@ -314,7 +349,7 @@ async function assignComplaint(req, res) {
       WHERE id = $2
       RETURNING *;
     `;
-    const updatedRes = await query(updateSql, [serviceTeamUserId, id]);
+    const updatedRes = await query(updateSql, [targetUserId, id]);
     const updated = updatedRes.rows[0];
 
     // Log update

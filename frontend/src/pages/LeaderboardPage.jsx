@@ -169,7 +169,14 @@ export const LeaderboardPage = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {leaderboard.map((item) => (
+                  {leaderboard.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-10 text-center text-xs text-slate-400">
+                        No verified citizen rankings recorded for this timeframe yet. Register and contribute to climb the leaderboard!
+                      </td>
+                    </tr>
+                  ) : (
+                    leaderboard.map((item) => (
                     <tr
                       key={item.id}
                       className="hover:bg-slate-50/70 transition"
@@ -195,7 +202,8 @@ export const LeaderboardPage = () => {
                         🌱 {item.green_points} pts
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>

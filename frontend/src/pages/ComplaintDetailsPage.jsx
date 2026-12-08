@@ -60,16 +60,18 @@ export const ComplaintDetailsPage = () => {
   const allStatuses = ['Submitted', 'Under Review', 'Assigned', 'In Progress', 'Resolved', 'Closed'];
   const currentIndex = allStatuses.indexOf(complaint.status);
 
+  const backPath = isAdmin ? '/admin?tab=complaints' : isServiceTeam ? '/service?tab=complaints' : '/complaints';
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Top back link */}
       <div>
         <Link
-          to="/complaints"
+          to={backPath}
           className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-emerald-700 transition"
         >
           <ArrowLeft size={14} />
-          <span>Back to Complaints Directory</span>
+          <span>{isAdmin ? 'Back to Admin Complaints' : isServiceTeam ? 'Back to Service Desk' : 'Back to Complaints Directory'}</span>
         </Link>
       </div>
 
@@ -191,14 +193,24 @@ export const ComplaintDetailsPage = () => {
           </div>
         </div>
 
-        {/* Resolution Notes If Present */}
-        {complaint.resolution_notes && (
-          <div className="p-5 bg-emerald-50 rounded-2xl border border-emerald-200 text-xs text-emerald-950 space-y-2">
+        {/* Resolution Notes & Proof Photo If Present */}
+        {(complaint.resolution_notes || complaint.resolution_photo_url) && (
+          <div className="p-5 bg-emerald-50 rounded-2xl border border-emerald-200 text-xs text-emerald-950 space-y-3">
             <div className="flex items-center gap-2 font-bold text-emerald-800">
               <CheckCircle2 size={16} />
               <span className="text-sm">Official Resolution Report</span>
             </div>
-            <p className="leading-relaxed">{complaint.resolution_notes}</p>
+            {complaint.resolution_notes && <p className="leading-relaxed">{complaint.resolution_notes}</p>}
+            {complaint.resolution_photo_url && (
+              <div className="max-w-sm rounded-xl overflow-hidden border border-emerald-200 bg-white">
+                <img
+                  src={`${SERVER_BASE_URL}${complaint.resolution_photo_url}`}
+                  alt="Resolution proof"
+                  className="w-full h-44 object-cover"
+                  onError={(e) => (e.target.style.display = 'none')}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
